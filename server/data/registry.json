@@ -3,7 +3,7 @@
   "schemaVersion": 2,
   "generatedBy": "scripts/generate-registry.mjs",
   "platformVersion": "1.0.0",
-  "inputDigest": "6b309f48c3d93393205103c9a6be0945e4144d34cf605845cf3912e034215809",
+  "inputDigest": "99671e7a76b5e6ef822d5686a54784f276b2e9dcfaf6f2e6a74ae160d0c22e24",
   "tools": [
     {
       "id": "base64",
@@ -157,6 +157,72 @@
         "permissions": [],
         "capabilities": [
           "text/plain"
+        ]
+      }
+    },
+    {
+      "id": "orkas",
+      "version": "3.0.1",
+      "kind": "download",
+      "name": "Orkas",
+      "description": "桌面 AI 工作台，由 Commander 拆分任务并协调专用助手，在同一个项目里处理资料、文稿、图像和代码。支持 macOS 和 Windows。",
+      "category": "productivity",
+      "icon": {
+        "type": "lucide",
+        "name": "layers"
+      },
+      "tags": [
+        "ai",
+        "agent workspace",
+        "desktop"
+      ],
+      "author": {
+        "name": "Orkas",
+        "url": "https://orkas.ai/?source=gh_vibetools&lang=zh",
+        "github": "Orkas-AI"
+      },
+      "license": "MIT",
+      "status": "stable",
+      "route": "/tools/orkas",
+      "trust": {
+        "level": "community"
+      },
+      "featured": false,
+      "sourceHash": "a5fd3831f5150f7586ef100c86c1d439c29bbacca2f4a61eaae86825f598f078",
+      "sourcePath": "tools/orkas",
+      "download": {
+        "releaseNotesUrl": "https://github.com/Orkas-AI/Orkas/releases/tag/v2026.12.11",
+        "platforms": [
+          {
+            "os": "macos",
+            "arch": "arm64",
+            "format": "dmg",
+            "url": "https://github.com/Orkas-AI/Orkas/releases/download/v2026.12.11/Orkas-3.0.1-arm64.dmg",
+            "sha256": "55f7376582b8dc7b65fe0d0c3595b0fc19c8ecf0ac4c84f3d95544b6a68778ea",
+            "sizeBytes": 476636977,
+            "artifactVersion": "2026.12.11",
+            "channel": "stable"
+          },
+          {
+            "os": "macos",
+            "arch": "x64",
+            "format": "dmg",
+            "url": "https://github.com/Orkas-AI/Orkas/releases/download/v2026.12.11/Orkas-3.0.1.dmg",
+            "sha256": "60f3e954fb641211f44c6a0487c70bd9d078abf4ca68cd174afb35dbd693efc5",
+            "sizeBytes": 518791249,
+            "artifactVersion": "2026.12.11",
+            "channel": "stable"
+          },
+          {
+            "os": "windows",
+            "arch": "x64",
+            "format": "exe",
+            "url": "https://github.com/Orkas-AI/Orkas/releases/download/v2026.12.11/Orkas.Setup.3.0.1.exe",
+            "sha256": "71008ac30cb72b864c12e4c7c43ed1168ebf5df357d6d0c311884eeff6365166",
+            "sizeBytes": 409230032,
+            "artifactVersion": "2026.12.11",
+            "channel": "stable"
+          }
         ]
       }
     },
