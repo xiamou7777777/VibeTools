@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import { App, Button, Checkbox, Empty, Input, Radio, Segmented, Select, Slider, Switch } from 'antd';
-import { ChevronDown, Copy, Info, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import { App, Button, Checkbox, Dropdown, Empty, Input, InputNumber, Radio, Segmented, Select, Slider, Switch } from 'antd';
+import { ArrowDown, ArrowUp, ChevronDown, Copy, Download, EllipsisVertical, GripVertical, Info, Plus, Redo2, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 
 import type { ToolProps } from '@/lib/tool-runtime';
 import {
   DEFAULT_COLOR,
+  TEMPLATES,
   TYPE_GLYPHS,
   WIDGET_DEFS,
   WIDGET_GROUPS,
@@ -17,13 +18,17 @@ import {
   createInitialRoot,
   createNode,
   createRoot,
+  createTemplateRoot,
   createWidgetNode,
+  duplicateNodeById,
   findDuplicateKeys,
   findNodeById,
   fromPlain,
   getNodeOptions,
   getWidget,
+  moveNodeById,
   parseOptionText,
+  reorderNode,
   removeNodeById,
   setAllCollapsed,
   setNodeOptions,
@@ -32,7 +37,7 @@ import {
   uniqueKey,
   updateNodeById,
 } from './model';
-import type { JsonNode, JsonNodeType, JsonWidget } from './model';
+import type { JsonNode, JsonNodeType, JsonWidget, NodeDropPosition, TemplateId } from './model';
 import styles from './JsonParameterBuilder.module.css';
 
 type BuilderView = 'form' | 'json';
@@ -51,6 +56,7 @@ const QUICK_ADD_WIDGETS: JsonWidget[] = [
 ];
 
 const CHILD_QUICK_WIDGETS: JsonWidget[] = ['number', 'switch', 'multiselect', 'object', 'array', 'null'];
+const HISTORY_LIMIT = 60;
 
 const TYPE_CLASS: Record<JsonNodeType, string> = {
   string: styles.typeString,
@@ -112,6 +118,10 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
   const [sourceError, setSourceError] = useState('');
   const [focusId, setFocusId] = useState<string | null>(null);
   const [optionDraft, setOptionDraft] = useState<{ nodeId: string; text: string } | null>(null);
+  const [past, setPast] = useState<JsonNode[]>([]);
+  const [future, setFuture] = useState<JsonNode[]>([]);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropHint, setDropHint] = useState<{ id: string; position: NodeDropPosition } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const json = useMemo(() => JSON.stringify(toPlain(root), null, 2), [root]);
@@ -129,8 +139,35 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
     setFocusId(null);
   }, [focusId, root]);
 
+  function commitRoot(next: JsonNode) {
+    if (next === root) return;
+    setPast((current) => [...current.slice(-(HISTORY_LIMIT - 1)), root]);
+    setFuture([]);
+    setRoot(next);
+  }
+
+  function handleUndo() {
+    if (past.length === 0) return;
+    const previous = past[past.length - 1];
+    setPast(past.slice(0, -1));
+    setFuture((current) => [root, ...current].slice(0, HISTORY_LIMIT));
+    setRoot(previous);
+    setSourceError('');
+    setOptionDraft(null);
+  }
+
+  function handleRedo() {
+    if (future.length === 0) return;
+    const next = future[0];
+    setFuture(future.slice(1));
+    setPast((current) => [...current.slice(-(HISTORY_LIMIT - 1)), root]);
+    setRoot(next);
+    setSourceError('');
+    setOptionDraft(null);
+  }
+
   function patchNode(id: string, updater: (node: JsonNode) => JsonNode) {
-    setRoot((current) => updateNodeById(current, id, updater));
+    commitRoot(updateNodeById(root, id, updater));
   }
 
   function changeView(next: BuilderView) {
@@ -144,7 +181,7 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
 
   function handleAddRoot(widget: JsonWidget) {
     const child = createWidgetNode(widget, uniqueKey(root.children ?? [], 'new_param'));
-    setRoot((current) => ({ ...current, children: [...(current.children ?? []), child] }));
+    commitRoot({ ...root, children: [...(root.children ?? []), child] });
     setView('form');
     setFocusId(child.id);
   }
@@ -161,15 +198,73 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
   }
 
   function handleReset() {
-    setRoot(createInitialRoot());
+    commitRoot(createInitialRoot());
     setView('form');
     setSourceError('');
     setOptionDraft(null);
     message.success('已恢复示例参数');
   }
 
+  function handleUseTemplate(template: TemplateId) {
+    const selected = TEMPLATES.find((item) => item.id === template);
+    commitRoot(createTemplateRoot(template));
+    setView('form');
+    setSourceError('');
+    setOptionDraft(null);
+    setFocusId(null);
+    message.success('已载入模板：' + (selected?.label ?? ''));
+  }
+
+  function handleMove(id: string, direction: 'up' | 'down') {
+    commitRoot(moveNodeById(root, id, direction));
+    setOptionDraft(null);
+  }
+
+  function handleDuplicate(id: string) {
+    commitRoot(duplicateNodeById(root, id));
+    setOptionDraft(null);
+  }
+
+  function handleDropOnNode(targetId: string, position: NodeDropPosition) {
+    if (dragId && dragId !== targetId) {
+      commitRoot(reorderNode(root, dragId, targetId, position));
+      setOptionDraft(null);
+    }
+    setDragId(null);
+    setDropHint(null);
+  }
+
+  function handleDownload() {
+    const blob = new Blob([json + '\n'], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'launch_params.json';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    message.success('已导出 launch_params.json');
+  }
+
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (view !== 'form' || !(event.ctrlKey || event.metaKey)) return;
+    const key = event.key.toLowerCase();
+    if (key === 'z') {
+      event.preventDefault();
+      if (event.shiftKey) handleRedo();
+      else handleUndo();
+    } else if (key === 'y') {
+      event.preventDefault();
+      handleRedo();
+    } else if (key === 's') {
+      event.preventDefault();
+      void handleCopy();
+    }
+  }
+
   function toggleAll(collapsed: boolean) {
-    setRoot((current) => setAllCollapsed(current, collapsed));
+    commitRoot(setAllCollapsed(root, collapsed));
   }
 
   function formatSource() {
@@ -192,7 +287,7 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
         throw new Error('顶层必须是对象 { ... }');
       }
       const record = parsed as Record<string, unknown>;
-      setRoot(createRoot(Object.keys(record).map((key) => fromPlain(record[key], key))));
+      commitRoot(createRoot(Object.keys(record).map((key) => fromPlain(record[key], key))));
       setSourceError('');
       setOptionDraft(null);
       setView('form');
@@ -297,6 +392,56 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
           spellCheck={false}
         />
       );
+    } else if (widget === 'password') {
+      content = (
+        <Input.Password
+          size="small"
+          className={styles.valueInput}
+          value={textValue}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="输入密码"
+          aria-label={valueLabel}
+          autoComplete="off"
+          spellCheck={false}
+        />
+      );
+    } else if (widget === 'email') {
+      content = (
+        <Input
+          size="small"
+          type="email"
+          className={styles.valueInput}
+          value={textValue}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="name@example.com"
+          aria-label={valueLabel}
+          spellCheck={false}
+        />
+      );
+    } else if (widget === 'url') {
+      content = (
+        <Input
+          size="small"
+          type="url"
+          className={styles.valueInput}
+          value={textValue}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="https://example.com"
+          aria-label={valueLabel}
+          spellCheck={false}
+        />
+      );
+    } else if (widget === 'stepper') {
+      const numeric = Number(textValue);
+      content = (
+        <InputNumber
+          size="small"
+          className={styles.valueInput + ' ' + styles.stepperInput}
+          value={textValue.trim() !== '' && Number.isFinite(numeric) ? numeric : null}
+          onChange={(value) => setText(value == null ? '' : String(value))}
+          aria-label={valueLabel}
+        />
+      );
     } else if (widget === 'number') {
       content = (
         <Input
@@ -317,6 +462,8 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
           className={styles.selectInput}
           value={textValue || undefined}
           placeholder="请选择"
+          showSearch
+          optionFilterProp="label"
           options={options.map((option) => ({ label: option, value: option }))}
           onChange={(value) => setText(value == null ? '' : String(value))}
           aria-label={valueLabel}
@@ -370,6 +517,28 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
           type="date"
           className={`${styles.valueInput} ${styles.dateInput}`}
           value={/^\d{4}-\d{2}-\d{2}$/.test(textValue) ? textValue : ''}
+          onChange={(event) => setText(event.target.value)}
+          aria-label={valueLabel}
+        />
+      );
+    } else if (widget === 'time') {
+      content = (
+        <Input
+          size="small"
+          type="time"
+          className={styles.valueInput + ' ' + styles.dateInput}
+          value={/^\d{2}:\d{2}$/.test(textValue) ? textValue : ''}
+          onChange={(event) => setText(event.target.value)}
+          aria-label={valueLabel}
+        />
+      );
+    } else if (widget === 'datetime') {
+      content = (
+        <Input
+          size="small"
+          type="datetime-local"
+          className={styles.valueInput + ' ' + styles.dateInput}
+          value={/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(textValue) ? textValue : ''}
           onChange={(event) => setText(event.target.value)}
           aria-label={valueLabel}
         />
@@ -540,17 +709,46 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
     );
   }
 
-  function renderNode(node: JsonNode, parentType: JsonNodeType, index: number, depth: number): ReactNode {
+  function renderNode(
+    node: JsonNode,
+    parentType: JsonNodeType,
+    index: number,
+    depth: number,
+    siblingCount: number,
+  ): ReactNode {
     const widget = getWidget(node);
     const isGroup = node.type === 'object' || (node.type === 'array' && widget === 'array');
     const isArrayItem = parentType === 'array';
     const childCount = node.children?.length ?? 0;
+    const dropPosition = dropHint?.id === node.id ? dropHint.position : null;
+    const dropClass = dropPosition === 'before' ? styles.dropBefore : dropPosition === 'after' ? styles.dropAfter : '';
 
     return (
       <div
         key={node.id}
         data-node-id={node.id}
-        className={`${styles.fieldCard} ${depth > 0 ? styles.nested : ''}`}
+        className={`${styles.fieldCard} ${depth > 0 ? styles.nested : ''} ${dragId === node.id ? styles.dragging : ''} ${dropClass}`}
+        onDragOver={(event) => {
+          if (!dragId || dragId === node.id) return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.dataTransfer.dropEffect = 'move';
+          const rect = event.currentTarget.getBoundingClientRect();
+          const position: NodeDropPosition = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+          setDropHint((current) => current?.id === node.id && current.position === position ? current : { id: node.id, position });
+        }}
+        onDrop={(event) => {
+          if (!dragId || dragId === node.id) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const rect = event.currentTarget.getBoundingClientRect();
+          const position: NodeDropPosition = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+          handleDropOnNode(node.id, position);
+        }}
+        onDragLeave={(event) => {
+          if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+          setDropHint((current) => (current?.id === node.id ? null : current));
+        }}
       >
         <div className={styles.fieldHead}>
           <div className={styles.keyCell}>
@@ -600,8 +798,46 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
           <div className={styles.ops}>
             <button
               type="button"
+              className={styles.dragHandle}
+              draggable
+              title="拖动排序"
+              aria-label="拖动排序"
+              onDragStart={(event) => {
+                event.stopPropagation();
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', node.id);
+                setDragId(node.id);
+              }}
+              onDragEnd={() => {
+                setDragId(null);
+                setDropHint(null);
+              }}
+            >
+              <GripVertical size={13} />
+            </button>
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  { key: 'up', icon: <ArrowUp size={12} />, label: '上移', disabled: index === 0 },
+                  { key: 'down', icon: <ArrowDown size={12} />, label: '下移', disabled: index >= siblingCount - 1 },
+                  { key: 'duplicate', icon: <Copy size={12} />, label: '复制一份' },
+                ],
+                onClick: ({ key }) => {
+                  if (key === 'up') handleMove(node.id, 'up');
+                  else if (key === 'down') handleMove(node.id, 'down');
+                  else if (key === 'duplicate') handleDuplicate(node.id);
+                },
+              }}
+            >
+              <button type="button" className={styles.more} title="上移、下移或复制" aria-label="更多操作">
+                <EllipsisVertical size={14} />
+              </button>
+            </Dropdown>
+            <button
+              type="button"
               className={styles.del}
-              onClick={() => setRoot((current) => removeNodeById(current, node.id))}
+              onClick={() => commitRoot(removeNodeById(root, node.id))}
               title="删除"
               aria-label="删除参数"
             >
@@ -614,7 +850,7 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
 
         {isGroup && !node.collapsed ? (
           <div className={styles.children}>
-            {(node.children ?? []).map((child, childIndex) => renderNode(child, node.type, childIndex, depth + 1))}
+            {(node.children ?? []).map((child, childIndex, children) => renderNode(child, node.type, childIndex, depth + 1, children.length))}
             <div className={styles.addChildBar}>
               <button type="button" className={styles.addChild} onClick={() => handleAddChild(node.id)}>
                 ＋ 添加{node.type === 'object' ? '字段' : '元素'}
@@ -638,7 +874,7 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
   }
 
   return (
-    <div ref={rootRef} className={styles.root} aria-label={`${tool.name} 参数构建器`}>
+    <div ref={rootRef} className={styles.root} onKeyDown={handleKeyDown} aria-label={`${tool.name} 参数构建器`}>
       <div className={styles.toolbar}>
         <Segmented
           size="small"
@@ -652,6 +888,28 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
         <div className={styles.toolbarActions}>
           {view === 'form' ? (
             <>
+              <Button
+                type="text"
+                size="small"
+                className={styles.toolLink}
+                icon={<Undo2 size={12} />}
+                disabled={past.length === 0}
+                onClick={handleUndo}
+                title="撤销（Ctrl+Z）"
+              >
+                撤销
+              </Button>
+              <Button
+                type="text"
+                size="small"
+                className={styles.toolLink}
+                icon={<Redo2 size={12} />}
+                disabled={future.length === 0}
+                onClick={handleRedo}
+                title="重做（Ctrl+Shift+Z）"
+              >
+                重做
+              </Button>
               <Button type="text" size="small" className={styles.toolLink} onClick={() => toggleAll(false)}>
                 全部展开
               </Button>
@@ -664,6 +922,24 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
               格式化
             </Button>
           )}
+          <select
+            className={styles.templateSelect}
+            aria-label="从模板新建"
+            value=""
+            onChange={(event) => {
+              const template = event.target.value as TemplateId;
+              if (template) handleUseTemplate(template);
+            }}
+          >
+            <option value="" disabled>
+              模板…
+            </option>
+            {TEMPLATES.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.label}
+              </option>
+            ))}
+          </select>
           <Button type="text" size="small" className={styles.toolLink} icon={<RotateCcw size={12} />} onClick={handleReset}>
             重置示例
           </Button>
@@ -689,7 +965,7 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
 
               <div className={styles.fieldList}>
                 {root.children?.length ? (
-                  root.children.map((child, index) => renderNode(child, 'object', index, 0))
+                  root.children.map((child, index, children) => renderNode(child, 'object', index, 0, children.length))
                 ) : (
                   <div className={styles.emptyState}>
                     <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有参数，点“添加参数”开始" />
@@ -766,9 +1042,21 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
               原生 JSON
               <span className={styles.syncPill}>{view === 'json' ? '应用后同步' : '实时同步'}</span>
             </div>
-            <Button size="small" className={styles.copyButton} icon={<Copy size={12} />} onClick={handleCopy}>
-              复制
-            </Button>
+            <div className={styles.previewActions}>
+              <Button size="small" className={styles.copyButton} icon={<Copy size={12} />} onClick={handleCopy} title="复制 JSON（Ctrl+S）">
+                复制
+              </Button>
+              <Button
+                size="small"
+                className={styles.copyButton}
+                icon={<Download size={12} />}
+                onClick={handleDownload}
+                title="下载 JSON 文件"
+                aria-label="下载 JSON 文件"
+              >
+                下载
+              </Button>
+            </div>
           </div>
 
           <div className={styles.codeMeta}>

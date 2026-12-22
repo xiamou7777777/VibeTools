@@ -9,13 +9,19 @@ import {
   convertNodeWidget,
   convertNodeType,
   countFields,
+  TEMPLATES,
   createInitialRoot,
   createNode,
+  createRoot,
+  createTemplateRoot,
   createWidgetNode,
+  duplicateNodeById,
   findDuplicateKeys,
   fromPlain,
   getNodeOptions,
   getWidget,
+  moveNodeById,
+  reorderNode,
   parseOptionText,
   removeNodeById,
   setAllCollapsed,
@@ -248,4 +254,138 @@ test('converting an array to an object assigns unique keys to its items', () => 
   );
   assert.deepEqual(duplicates.children.map((child) => child.key), ['x', 'x_2', 'x_3']);
   assert.deepEqual(toPlain(duplicates), { x: 'a', x_2: 2, x_3: 'b' });
+});
+
+
+test('password, email, URL, time and datetime widgets stay string-valued', () => {
+  const textNode = createNode('string', 'note');
+  textNode.value = 'hello';
+  for (const widget of ['password', 'email', 'url']) {
+    const converted = convertNodeWidget(textNode, widget);
+    assert.equal(getWidget(converted), widget);
+    assert.equal(converted.type, 'string');
+    assert.equal(converted.value, 'hello');
+  }
+
+  const validTime = convertNodeWidget({ ...textNode, value: '08:05' }, 'time');
+  assert.equal(getWidget(validTime), 'time');
+  assert.equal(validTime.value, '08:05');
+  assert.equal(convertNodeWidget({ ...textNode, value: '8pm' }, 'time').value, '');
+
+  const validDateTime = convertNodeWidget({ ...textNode, value: '2026-12-22T08:05' }, 'datetime');
+  assert.equal(getWidget(validDateTime), 'datetime');
+  assert.equal(validDateTime.value, '2026-12-22T08:05');
+  assert.equal(convertNodeWidget({ ...textNode, value: 'tomorrow' }, 'datetime').value, '');
+  assert.equal(WIDGET_ORDER.length, 22);
+});
+
+test('stepper widget keeps numeric values and converts other types to numbers', () => {
+  const numberNode = createNode('number', 'retries');
+  numberNode.value = '2.5';
+  const stepper = convertNodeWidget(numberNode, 'stepper');
+  assert.equal(stepper.type, 'number');
+  assert.equal(getWidget(stepper), 'stepper');
+  assert.equal(stepper.value, '2.5');
+  assert.equal(toPlain(stepper), 2.5);
+
+  const fromText = convertNodeWidget({ ...createNode('string', 'count'), value: '12' }, 'stepper');
+  assert.equal(fromText.type, 'number');
+  assert.equal(fromText.value, '0');
+});
+
+test('moving nodes swaps siblings at any depth without mutating input', () => {
+  const group = createWidgetNode('object', 'group');
+  const innerA = createNode('string', 'inner_a');
+  const innerB = createNode('string', 'inner_b');
+  group.children = [innerA, innerB];
+  const first = createNode('string', 'first');
+  const last = createNode('string', 'last');
+  const root = createRoot([group, first, last]);
+  const original = toPlain(root);
+
+  const nestedMove = moveNodeById(root, innerB.id, 'up');
+  assert.deepEqual(nestedMove.children[0].children.map((child) => child.key), ['inner_b', 'inner_a']);
+  assert.deepEqual(root.children[0].children.map((child) => child.key), ['inner_a', 'inner_b']);
+  assert.equal(moveNodeById(root, group.id, 'up'), root);
+  assert.equal(moveNodeById(root, 'missing', 'down'), root);
+
+  const topMove = moveNodeById(root, last.id, 'up');
+  assert.deepEqual(topMove.children.map((child) => child.key), ['group', 'last', 'first']);
+  assert.deepEqual(toPlain(root), original);
+});
+
+test('duplicating nodes rebuilds ids and uses unique keys for objects and arrays', () => {
+  const group = createWidgetNode('object', 'group');
+  group.children = [createNode('string', 'a')];
+  const items = createWidgetNode('array', 'items');
+  const number = createWidgetNode('number', '');
+  number.value = '1';
+  items.children = [number];
+  const root = createRoot([group, items]);
+
+  const objectCopyRoot = duplicateNodeById(root, group.id);
+  assert.equal(objectCopyRoot.children.length, 3);
+  const objectCopy = objectCopyRoot.children[1];
+  assert.equal(objectCopy.key, 'group_copy');
+  assert.notEqual(objectCopy.id, group.id);
+  assert.notEqual(objectCopy.children[0].id, group.children[0].id);
+  assert.deepEqual(toPlain(objectCopy), toPlain(group));
+  assert.deepEqual(objectCopyRoot.children[0], group);
+
+  const arrayCopyRoot = duplicateNodeById(root, items.children[0].id);
+  const arrayCopy = arrayCopyRoot.children[1];
+  assert.deepEqual(arrayCopy.children.map((child) => child.key), ['', '']);
+  assert.equal(arrayCopy.children.length, 2);
+  assert.deepEqual(toPlain(arrayCopy), [1, 1]);
+  assert.notEqual(arrayCopy.children[1].id, items.children[0].id);
+
+  const collisionRoot = createRoot([createNode('string', 'foo'), createNode('string', 'foo_copy')]);
+  const collisionCopy = duplicateNodeById(collisionRoot, collisionRoot.children[0].id);
+  assert.equal(collisionCopy.children[1].key, 'foo_copy_2');
+  assert.equal(collisionCopy.children.length, 3);
+});
+
+test('templates provide launch, server, preference, and empty starting points', () => {
+  assert.deepEqual(TEMPLATES.map((template) => template.id), ['launch', 'server', 'ui', 'empty']);
+  assert.deepEqual(toPlain(createTemplateRoot('launch')), toPlain(createInitialRoot()));
+  assert.deepEqual(toPlain(createTemplateRoot('empty')), {});
+  assert.deepEqual(toPlain(createTemplateRoot('server')), {
+    server: {
+      host: '127.0.0.1',
+      port: 8080,
+      tls: false,
+      retries: 3,
+      features: ['自动重连', '请求日志'],
+      headers: { 'X-Client': 'VibeTools' },
+    },
+  });
+  assert.deepEqual(toPlain(createTemplateRoot('ui')), {
+    appearance: { theme: '#3563e9', compact: false, language: 'zh-CN' },
+    notifications: { desktop: true, sound: false },
+    panels: ['sidebar', 'preview'],
+  });
+});
+
+
+test('reorderNode moves a node beside a sibling inside nested groups', () => {
+  const root = createInitialRoot();
+  const [launch, server] = root.children;
+  const swapped = reorderNode(root, launch.id, server.id, 'after');
+  assert.deepEqual(Object.keys(toPlain(swapped)), ['ServerName', 'launch']);
+  assert.deepEqual(Object.keys(toPlain(root)), ['launch', 'ServerName']);
+  assert.equal(swapped.children[1].id, launch.id);
+  const restored = reorderNode(swapped, launch.id, server.id, 'before');
+  assert.deepEqual(Object.keys(toPlain(restored)), ['launch', 'ServerName']);
+
+  const group = createWidgetNode('object', 'items');
+  group.children = ['A', 'B', 'C'].map((value) => {
+    const item = createWidgetNode('text', 'field_' + value);
+    item.value = value;
+    return item;
+  });
+  const nested = createRoot([group]);
+  const reordered = reorderNode(nested, group.children[2].id, group.children[0].id, 'before');
+  assert.deepEqual(toPlain(reordered), { items: { field_C: 'C', field_A: 'A', field_B: 'B' } });
+  assert.equal(reorderNode(nested, group.children[0].id, group.children[0].id, 'after'), nested);
+  assert.equal(reorderNode(nested, group.children[0].id, server.id, 'after'), nested);
 });

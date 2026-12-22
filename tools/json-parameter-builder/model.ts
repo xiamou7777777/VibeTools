@@ -3,11 +3,17 @@ export type JsonNodeType = 'string' | 'number' | 'boolean' | 'object' | 'array' 
 export type JsonWidget =
   | 'text'
   | 'textarea'
+  | 'password'
+  | 'email'
+  | 'url'
   | 'select'
   | 'radio'
   | 'date'
+  | 'time'
+  | 'datetime'
   | 'color'
   | 'number'
+  | 'stepper'
   | 'slider'
   | 'switch'
   | 'toggle'
@@ -54,16 +60,22 @@ export const TYPE_GLYPHS: Record<JsonNodeType, string> = {
   null: '∅',
 };
 
-export const WIDGET_GROUPS = ['文本', '数字', '开关', '多选', '结构'] as const;
+export const WIDGET_GROUPS = ['文本', '日期', '数字', '开关', '多选', '结构'] as const;
 
 export const WIDGET_ORDER: JsonWidget[] = [
   'text',
   'textarea',
+  'password',
+  'email',
+  'url',
   'select',
   'radio',
-  'date',
   'color',
+  'date',
+  'time',
+  'datetime',
   'number',
+  'stepper',
   'slider',
   'switch',
   'toggle',
@@ -78,11 +90,17 @@ export const WIDGET_ORDER: JsonWidget[] = [
 export const WIDGET_DEFS: Record<JsonWidget, WidgetDefinition> = {
   text: { id: 'text', label: '单行文本', type: 'string', group: '文本' },
   textarea: { id: 'textarea', label: '多行文本', type: 'string', group: '文本' },
+  password: { id: 'password', label: '密码', type: 'string', group: '文本' },
+  email: { id: 'email', label: '邮箱', type: 'string', group: '文本' },
+  url: { id: 'url', label: '网址', type: 'string', group: '文本' },
   select: { id: 'select', label: '下拉单选', type: 'string', group: '文本' },
   radio: { id: 'radio', label: '单选按钮', type: 'string', group: '文本' },
-  date: { id: 'date', label: '日期', type: 'string', group: '文本' },
+  date: { id: 'date', label: '日期', type: 'string', group: '日期' },
+  time: { id: 'time', label: '时间', type: 'string', group: '日期' },
+  datetime: { id: 'datetime', label: '日期时间', type: 'string', group: '日期' },
   color: { id: 'color', label: '颜色', type: 'string', group: '文本' },
   number: { id: 'number', label: '数字输入', type: 'number', group: '数字' },
+  stepper: { id: 'stepper', label: '步进数字', type: 'number', group: '数字' },
   slider: { id: 'slider', label: '滑块', type: 'number', group: '数字' },
   switch: { id: 'switch', label: '开关', type: 'boolean', group: '开关' },
   toggle: { id: 'toggle', label: '按钮开关', type: 'boolean', group: '开关' },
@@ -226,6 +244,126 @@ function withUniqueObjectKeys(children: JsonNode[]): JsonNode[] {
   });
 }
 
+export type NodeMoveDirection = 'up' | 'down';
+
+function moveInSiblings(
+  children: JsonNode[],
+  id: string,
+  direction: NodeMoveDirection,
+): JsonNode[] | null {
+  const index = children.findIndex((child) => child.id === id);
+  if (index >= 0) {
+    const target = direction === 'up' ? index - 1 : index + 1;
+    if (target < 0 || target >= children.length) return null;
+    const reordered = [...children];
+    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    return reordered;
+  }
+  for (let i = 0; i < children.length; i += 1) {
+    const child = children[i];
+    if (!child.children) continue;
+    const reordered = moveInSiblings(child.children, id, direction);
+    if (reordered) {
+      const next = [...children];
+      next[i] = { ...child, children: reordered };
+      return next;
+    }
+  }
+  return null;
+}
+
+/** Moves one property or array item a single slot while keeping ids and values intact. */
+export function moveNodeById(root: JsonNode, id: string, direction: NodeMoveDirection): JsonNode {
+  const children = moveInSiblings(root.children ?? [], id, direction);
+  return children ? { ...root, children } : root;
+}
+
+export type NodeDropPosition = 'before' | 'after';
+
+function reorderInSiblings(
+  children: JsonNode[],
+  draggedId: string,
+  targetId: string,
+  position: NodeDropPosition,
+): JsonNode[] | null {
+  const from = children.findIndex((child) => child.id === draggedId);
+  const to = children.findIndex((child) => child.id === targetId);
+  if (from >= 0 && to >= 0) {
+    if (from === to) return null;
+    const reordered = [...children];
+    const [moved] = reordered.splice(from, 1);
+    const targetIndex = reordered.findIndex((child) => child.id === targetId);
+    reordered.splice(targetIndex + (position === 'after' ? 1 : 0), 0, moved);
+    return reordered;
+  }
+  for (let i = 0; i < children.length; i += 1) {
+    const child = children[i];
+    if (!child.children) continue;
+    const reordered = reorderInSiblings(child.children, draggedId, targetId, position);
+    if (reordered) {
+      const next = [...children];
+      next[i] = { ...child, children: reordered };
+      return next;
+    }
+  }
+  return null;
+}
+
+/** Moves a node next to a sibling; dropping across different parents is ignored. */
+export function reorderNode(
+  root: JsonNode,
+  draggedId: string,
+  targetId: string,
+  position: NodeDropPosition,
+): JsonNode {
+  if (draggedId === targetId) return root;
+  const children = reorderInSiblings(root.children ?? [], draggedId, targetId, position);
+  return children ? { ...root, children } : root;
+}
+
+function cloneWithFreshIds(node: JsonNode): JsonNode {
+  return {
+    ...node,
+    id: `jpb-${++sequence}`,
+    ...(node.options ? { options: [...node.options] } : {}),
+    ...(node.children ? { children: node.children.map(cloneWithFreshIds) } : {}),
+  };
+}
+
+function duplicateInSiblings(
+  children: JsonNode[],
+  id: string,
+  parentType: JsonNodeType,
+): JsonNode[] | null {
+  const index = children.findIndex((child) => child.id === id);
+  if (index >= 0) {
+    const source = children[index];
+    const copy = cloneWithFreshIds(source);
+    copy.key =
+      parentType === 'object'
+        ? uniqueKey(children, `${source.key || 'field'}_copy`)
+        : '';
+    return [...children.slice(0, index + 1), copy, ...children.slice(index + 1)];
+  }
+  for (let i = 0; i < children.length; i += 1) {
+    const child = children[i];
+    if (!child.children) continue;
+    const duplicated = duplicateInSiblings(child.children, id, child.type);
+    if (duplicated) {
+      const next = [...children];
+      next[i] = { ...child, children: duplicated };
+      return next;
+    }
+  }
+  return null;
+}
+
+/** Copies a node (including all nested content) right after the source node. */
+export function duplicateNodeById(root: JsonNode, id: string): JsonNode {
+  const children = duplicateInSiblings(root.children ?? [], id, root.type);
+  return children ? { ...root, children } : root;
+}
+
 export function convertNodeType(node: JsonNode, type: JsonNodeType): JsonNode {
   if (node.type === type) return node;
 
@@ -367,7 +505,7 @@ export function convertNodeWidget(node: JsonNode, widget: JsonWidget): JsonNode 
     return next;
   }
 
-  if (widget === 'slider') {
+  if (widget === 'slider' || widget === 'stepper') {
     const numeric = sourceType === 'number' ? Number(sourceString) : 0;
     next.value = String(Number.isFinite(numeric) ? numeric : 0);
     return next;
@@ -375,6 +513,18 @@ export function convertNodeWidget(node: JsonNode, widget: JsonWidget): JsonNode 
 
   if (widget === 'date') {
     next.value = /^\d{4}-\d{2}-\d{2}$/.test(sourceString) ? sourceString : '';
+    return next;
+  }
+
+  if (widget === 'time') {
+    next.value = /^\d{2}:\d{2}$/.test(sourceString) ? sourceString : '';
+    return next;
+  }
+
+  if (widget === 'datetime') {
+    next.value = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/.test(sourceString)
+      ? sourceString
+      : '';
     return next;
   }
 
@@ -526,4 +676,50 @@ export function findDuplicateKeys(node: JsonNode, path = ''): string[] {
   }
 
   return duplicates;
+}
+
+
+export type TemplateId = 'launch' | 'server' | 'ui' | 'empty';
+
+export interface TemplateDefinition {
+  id: TemplateId;
+  label: string;
+}
+
+export const TEMPLATES: TemplateDefinition[] = [
+  { id: 'launch', label: '启动参数' },
+  { id: 'server', label: '服务器配置' },
+  { id: 'ui', label: '界面偏好' },
+  { id: 'empty', label: '空白表单' },
+];
+
+function templateRootFromData(data: Record<string, unknown>): JsonNode {
+  return createRoot(Object.keys(data).map((key) => fromPlain(data[key], key)));
+}
+
+/** Creates a ready-to-edit example; every template stays a valid plain JSON object. */
+export function createTemplateRoot(template: TemplateId): JsonNode {
+  if (template === 'launch') return createInitialRoot();
+  if (template === 'empty') return createRoot([]);
+  if (template === 'server') {
+    return templateRootFromData({
+      server: {
+        host: '127.0.0.1',
+        port: 8080,
+        tls: false,
+        retries: 3,
+        features: ['自动重连', '请求日志'],
+        headers: { 'X-Client': 'VibeTools' },
+      },
+    });
+  }
+  return templateRootFromData({
+    appearance: {
+      theme: '#3563e9',
+      compact: false,
+      language: 'zh-CN',
+    },
+    notifications: { desktop: true, sound: false },
+    panels: ['sidebar', 'preview'],
+  });
 }
