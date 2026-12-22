@@ -37,7 +37,20 @@ import styles from './JsonParameterBuilder.module.css';
 
 type BuilderView = 'form' | 'json';
 
-const QUICK_ADD_WIDGETS: JsonWidget[] = ['number', 'switch', 'toggle', 'slider', 'multiselect', 'date', 'color'];
+const QUICK_ADD_WIDGETS: JsonWidget[] = [
+  'number',
+  'switch',
+  'multiselect',
+  'object',
+  'array',
+  'null',
+  'toggle',
+  'slider',
+  'date',
+  'color',
+];
+
+const CHILD_QUICK_WIDGETS: JsonWidget[] = ['number', 'switch', 'multiselect', 'object', 'array', 'null'];
 
 const TYPE_CLASS: Record<JsonNodeType, string> = {
   string: styles.typeString,
@@ -136,10 +149,13 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
     setFocusId(child.id);
   }
 
-  function handleAddChild(parentId: string) {
+  function handleAddChild(parentId: string, widget: JsonWidget = 'text') {
     const parent = findNodeById(root, parentId);
     if (!parent) return;
-    const child = createNode('string', parent.type === 'object' ? uniqueKey(parent.children ?? [], 'new_field') : '');
+    const child = createWidgetNode(
+      widget,
+      parent.type === 'object' ? uniqueKey(parent.children ?? [], 'new_field') : '',
+    );
     patchNode(parentId, (node) => ({ ...node, collapsed: false, children: [...(node.children ?? []), child] }));
     setFocusId(child.id);
   }
@@ -599,9 +615,22 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
         {isGroup && !node.collapsed ? (
           <div className={styles.children}>
             {(node.children ?? []).map((child, childIndex) => renderNode(child, node.type, childIndex, depth + 1))}
-            <button type="button" className={styles.addChild} onClick={() => handleAddChild(node.id)}>
-              ＋ 添加{node.type === 'object' ? '字段' : '元素'}
-            </button>
+            <div className={styles.addChildBar}>
+              <button type="button" className={styles.addChild} onClick={() => handleAddChild(node.id)}>
+                ＋ 添加{node.type === 'object' ? '字段' : '元素'}
+              </button>
+              <span className={styles.childQuickLabel}>或</span>
+              {CHILD_QUICK_WIDGETS.map((widget) => (
+                <button
+                  key={widget}
+                  type="button"
+                  className={styles.childQuickChip}
+                  onClick={() => handleAddChild(node.id, widget)}
+                >
+                  ＋ {WIDGET_DEFS[widget].label}
+                </button>
+              ))}
+            </div>
           </div>
         ) : null}
       </div>
@@ -648,7 +677,7 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
               <div className={styles.hint}>
                 <Info size={13} />
                 <span>
-                  像填表一样写参数：改键名、选控件、填值。开关、按钮开关、下拉多选、滑块、日期、颜色等都能直接用，右侧实时生成 JSON。
+                  像填表一样写参数：改键名、选控件、填值。对象和数组可以继续添加任意子项，支持多层嵌套；右侧实时生成 JSON。
                 </span>
               </div>
 

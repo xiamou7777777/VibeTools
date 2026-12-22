@@ -144,7 +144,7 @@ export function createInitialRoot(): JsonNode {
   launch.children = [version];
 
   const server = createNode('string', 'ServerName');
-  server.value = '私服-夏佳琪';
+  server.value = '示例服务器';
 
   return createRoot([launch, server]);
 }
@@ -213,6 +213,19 @@ export function uniqueKey(children: JsonNode[], base: string): string {
   return candidate;
 }
 
+/** Array items have no object keys; give them stable, collision-free names on conversion. */
+function withUniqueObjectKeys(children: JsonNode[]): JsonNode[] {
+  const used = new Set<string>();
+  return children.map((child, index) => {
+    const base = child.key.length > 0 ? child.key : `item_${index + 1}`;
+    let candidate = base;
+    let suffix = 2;
+    while (used.has(candidate)) candidate = `${base}_${suffix++}`;
+    used.add(candidate);
+    return candidate === child.key ? child : { ...child, key: candidate };
+  });
+}
+
 export function convertNodeType(node: JsonNode, type: JsonNodeType): JsonNode {
   if (node.type === type) return node;
 
@@ -223,7 +236,10 @@ export function convertNodeType(node: JsonNode, type: JsonNodeType): JsonNode {
       key: node.key,
       collapsed: false,
       widget: DEFAULT_WIDGET[type],
-      children: node.children ? node.children : [],
+      children:
+        type === 'object' && node.type === 'array'
+          ? withUniqueObjectKeys(node.children ?? [])
+          : node.children ?? [],
     };
   }
 

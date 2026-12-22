@@ -30,7 +30,7 @@ test('initial example serializes to the expected launch params', () => {
   const root = createInitialRoot();
   assert.deepEqual(toPlain(root), {
     launch: { package_version: '0.00.39347.59' },
-    ServerName: '私服-夏佳琪',
+    ServerName: '示例服务器',
   });
   assert.equal(countFields(root), 3);
 });
@@ -187,4 +187,65 @@ test('changing JSON type resets the widget to that type default', () => {
   const textNode = convertNodeType(numberNode, 'string');
   assert.equal(getWidget(textNode), 'text');
   assert.equal(toPlain(textNode), '');
+});
+
+test('objects and arrays can hold every JSON value type at any depth', () => {
+  const nested = createWidgetNode('object', 'extra');
+  const mixed = createWidgetNode('array', 'mixed');
+  const deepObject = createWidgetNode('object', '');
+  deepObject.children = [createWidgetNode('text', 'deep')];
+  deepObject.children[0].value = '深层';
+  const deepArray = createWidgetNode('array', '');
+  deepArray.children = [createWidgetNode('number', '')];
+  deepArray.children[0].value = '7';
+
+  const text = createWidgetNode('text', '');
+  text.value = '文本';
+  const number = createWidgetNode('number', '');
+  number.value = '2.5';
+  mixed.children = [
+    text,
+    number,
+    createWidgetNode('switch', ''),
+    deepObject,
+    deepArray,
+    createWidgetNode('null', ''),
+  ];
+  nested.children = [mixed, createWidgetNode('null', 'empty')];
+
+  const root = createInitialRoot();
+  const launch = root.children[0];
+  const updated = updateNodeById(root, launch.id, (node) => ({
+    ...node,
+    children: [...node.children, nested],
+  }));
+
+  assert.deepEqual(toPlain(updated).launch.extra, {
+    mixed: ['文本', 2.5, true, { deep: '深层' }, [7], null],
+    empty: null,
+  });
+  assert.equal(countFields(updated), 14);
+});
+
+test('converting an array to an object assigns unique keys to its items', () => {
+  const array = createWidgetNode('array', 'items');
+  const first = createWidgetNode('text', '');
+  first.value = 'a';
+  const second = createWidgetNode('number', '');
+  second.value = '2';
+  const third = createWidgetNode('text', '');
+  third.value = 'b';
+  array.children = [first, second, third];
+
+  const converted = convertNodeType(array, 'object');
+  assert.equal(getWidget(converted), 'object');
+  assert.deepEqual(converted.children.map((child) => child.key), ['item_1', 'item_2', 'item_3']);
+  assert.deepEqual(toPlain(converted), { item_1: 'a', item_2: 2, item_3: 'b' });
+
+  const duplicates = convertNodeType(
+    { ...array, children: array.children.map((child) => ({ ...child, key: 'x' })) },
+    'object',
+  );
+  assert.deepEqual(duplicates.children.map((child) => child.key), ['x', 'x_2', 'x_3']);
+  assert.deepEqual(toPlain(duplicates), { x: 'a', x_2: 2, x_3: 'b' });
 });
