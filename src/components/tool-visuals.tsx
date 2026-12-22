@@ -8,6 +8,7 @@ import {
   Cpu,
   FileType2,
   Image as ImageIcon,
+  ListTree,
   PenTool,
   TextCursorInput,
   Wrench,
@@ -26,6 +27,7 @@ const ICONS: Record<string, LucideIcon> = {
   cpu: Cpu,
   braces: Braces,
   binary: Binary,
+  'list-tree': ListTree,
 };
 
 const TRUST_COLORS: Record<TrustLevel, string> = {

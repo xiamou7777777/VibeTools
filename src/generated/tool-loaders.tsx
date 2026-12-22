@@ -7,5 +7,6 @@ export const toolLoaders: Record<string, () => Promise<{ default: ComponentType<
   'base64': () => import('@tools/base64/Base64Tool'),
   'hello-world': () => import('@tools/hello-world/HelloTool'),
   'json-formatter': () => import('@tools/json-formatter/JsonFormatter'),
+  'json-parameter-builder': () => import('@tools/json-parameter-builder/JsonParameterBuilder'),
   'word-count': () => import('@tools/word-count/src/WordCountTool'),
 };

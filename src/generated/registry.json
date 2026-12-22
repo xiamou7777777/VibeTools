@@ -3,7 +3,7 @@
   "schemaVersion": 2,
   "generatedBy": "scripts/generate-registry.mjs",
   "platformVersion": "1.0.0",
-  "inputDigest": "6b309f48c3d93393205103c9a6be0945e4144d34cf605845cf3912e034215809",
+  "inputDigest": "86d1539beb189648e3f220e23d66c7120349538b40f295f43515ad563bd71c8a",
   "tools": [
     {
       "id": "base64",
@@ -154,6 +154,46 @@
       "native": {
         "runtime": "client",
         "entry": "./JsonFormatter.tsx",
+        "permissions": [],
+        "capabilities": [
+          "text/plain"
+        ]
+      }
+    },
+    {
+      "id": "json-parameter-builder",
+      "version": "1.0.0",
+      "kind": "native",
+      "name": "JSON 参数构建器",
+      "description": "用表单填写 JSON 启动参数：自由添加字段、切换类型与嵌套对象，右侧实时生成可直接复制的原生 JSON，全程本地处理。",
+      "category": "developer",
+      "icon": {
+        "type": "lucide",
+        "name": "list-tree"
+      },
+      "tags": [
+        "json",
+        "form",
+        "builder",
+        "developer",
+        "client"
+      ],
+      "author": {
+        "name": "VibeTools Core",
+        "github": "vibetools"
+      },
+      "license": "MIT",
+      "status": "stable",
+      "route": "/tools/json-parameter-builder",
+      "trust": {
+        "level": "community"
+      },
+      "featured": false,
+      "sourceHash": "4b60ff67984337e2f6f16e927e6c76b17230839297e3cdbc0390093725604c51",
+      "sourcePath": "tools/json-parameter-builder",
+      "native": {
+        "runtime": "client",
+        "entry": "./JsonParameterBuilder.tsx",
         "permissions": [],
         "capabilities": [
           "text/plain"
