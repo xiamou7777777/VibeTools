@@ -112,18 +112,30 @@
   .hint-strip svg { flex: none; color: #4a74e8; }
 
   .table-head {
-    display: grid; grid-template-columns: minmax(140px, 1.05fr) 104px minmax(150px, 1.32fr) 28px;
-    gap: 10px; align-items: center; padding: 8px 20px 6px 24px;
-    font-size: 12px; color: #98a3b5;
+    display: grid; grid-template-columns: minmax(140px, 1.05fr) 110px minmax(150px, 1.32fr) 28px;
+    gap: 10px; align-items: center; padding: 10px 30px 6px 36px;
+    font-size: 11.5px; letter-spacing: .02em; color: #9aa5b7;
   }
   .tree { padding: 0 14px; }
-  .row {
-    display: grid; grid-template-columns: minmax(140px, 1.05fr) 104px minmax(150px, 1.32fr) 28px;
-    gap: 10px; align-items: center; padding: 5px 4px; border-radius: 10px;
+  .field-list { display: flex; flex-direction: column; gap: 8px; }
+  .field-card {
+    background: #fff; border: 1px solid #e5ecf7; border-radius: 12px;
+    transition: border-color .16s ease, box-shadow .16s ease;
   }
-  .row:hover { background: #fbfcff; }
+  .field-card:hover { border-color: #cbd9f2; box-shadow: 0 5px 16px rgba(40, 62, 110, .05); }
+  .field-card:focus-within {
+    border-color: #b3c8f5;
+    box-shadow: 0 0 0 3px rgba(53, 99, 233, .055), 0 5px 16px rgba(40, 62, 110, .04);
+  }
+  .field-card.nested { border-color: #e8eef8; }
+  .field-card.nested:hover { box-shadow: none; border-color: #d5e0f4; }
+  .row {
+    display: grid; grid-template-columns: minmax(140px, 1.05fr) 110px minmax(150px, 1.32fr) 28px;
+    gap: 10px; align-items: center; padding: 7px 10px 7px 8px; border-radius: 11px;
+  }
+  .row:hover { background: #f9fbff; }
   .cell { min-width: 0; display: flex; align-items: center; }
-  .key-cell { gap: 2px; }
+  .key-cell { gap: 3px; }
   .ops { justify-content: flex-end; }
 
   .key-input {
@@ -142,14 +154,22 @@
   .chev svg { transition: transform .15s ease; }
   .chev.closed svg { transform: rotate(-90deg); }
 
+  .type-wrap { position: relative; width: 100%; border-radius: 8px; }
+  .type-glyph {
+    position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+    font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    font-size: 10px; font-weight: 700; letter-spacing: -.04em; opacity: .8;
+    pointer-events: none; white-space: nowrap;
+  }
   .type-select {
-    -webkit-appearance: none; appearance: none; width: 100%; height: 30px; border: 1px solid transparent;
-    border-radius: 8px; padding: 0 22px 0 9px; font-size: 12px; font-weight: 500; cursor: pointer;
-    background-color: #eef3ff; color: #2e5bd3; background-repeat: no-repeat;
+    -webkit-appearance: none; appearance: none; width: 100%; height: 31px; border: 1px solid transparent;
+    border-radius: 8px; padding: 0 22px 0 27px; font-size: 12px; font-weight: 500; cursor: pointer;
+    background-color: transparent; color: inherit; background-repeat: no-repeat;
     background-position: right 7px center; background-size: 10px;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23647aa6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
-  .type-select:focus { outline: none; box-shadow: 0 0 0 3px rgba(53, 99, 233, .12); }
+  .type-select:focus { outline: none; }
+  .type-wrap:focus-within { box-shadow: 0 0 0 3px rgba(53, 99, 233, .12); }
   .ts-string { background-color: #eef3ff; color: #2e5bd3; }
   .ts-number { background-color: #f1edff; color: #6845d4; }
   .ts-boolean { background-color: #e9f8f1; color: #0e8a59; }
@@ -167,12 +187,13 @@
   .group-summary { color: #93a0b4; font-size: 12px; }
 
   .children-block {
-    margin: 1px 0 4px 18px; padding: 2px 0 2px 10px;
-    border-left: 1px solid #e7edf7;
-    background: linear-gradient(90deg, rgba(247, 250, 255, .9), rgba(255, 255, 255, 0));
-    border-radius: 0 10px 10px 0;
+    margin: 0 9px 9px 14px; padding: 5px 6px 5px 13px;
+    border-left: 2px solid #e6eefb; background: #fafcff; border-radius: 0 10px 10px 0;
   }
-  .add-child-wrap { padding: 3px 4px 5px; }
+  .children-block .row { padding: 4px 4px; border-radius: 8px; }
+  .children-block .row:hover { background: #f2f7ff; }
+  .children-block .field-card { margin-bottom: 6px; }
+  .add-child-wrap { padding: 2px 4px 3px; }
   .add-child {
     border: 0; background: none; color: #4c74e3; font-size: 12px; cursor: pointer;
     padding: 5px 8px; border-radius: 7px;
@@ -196,19 +217,26 @@
   .bool-text { font-size: 12px; color: #6e7c92; font-family: ui-monospace, Consolas, monospace; }
   .null-value { font-size: 12px; color: #8a96a9; font-family: ui-monospace, Consolas, monospace; }
 
-  .add-root { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 6px 18px 10px; }
-  .add-btn {
-    display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px;
-    border: 1px dashed #b8c8e8; border-radius: 9px; background: #f8faff; color: #3563e9;
-    font-size: 13px; font-weight: 500; cursor: pointer;
+  .add-root {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin: 10px 16px 12px;
+    padding: 8px 10px; border: 1px dashed #cddaf0; border-radius: 11px; background: #fbfdff;
   }
-  .add-btn:hover { background: #eef4ff; border-color: #8eabf0; }
+  .add-btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+    border: 0; border-radius: 8px; background: #edf3ff; color: #2f5ad6;
+    font-size: 12.5px; font-weight: 500; cursor: pointer;
+  }
+  .add-btn:hover { background: #e3edff; }
   .quick-add { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: #98a4b6; font-size: 12px; }
   .chip {
-    border: 1px solid #e6ebf5; background: #fff; color: #5f6d83; border-radius: 999px;
-    padding: 3px 10px; font-size: 12px; cursor: pointer;
+    border: 1px solid #e4ebf6; background: #fff; color: #5f6d83; border-radius: 999px;
+    padding: 3px 9px; font-size: 12px; cursor: pointer;
   }
   .chip:hover { border-color: #a9bdf0; color: #2f57c8; }
+  .chip[data-add="number"] { color: #6845d4; }
+  .chip[data-add="boolean"] { color: #0e8a59; }
+  .chip[data-add="object"] { color: #a9680a; }
+  .chip[data-add="array"] { color: #0d82a0; }
   .empty-state { padding: 34px 16px; text-align: center; color: #99a5b8; font-size: 13px; }
 
   .panel-foot {
@@ -449,6 +477,7 @@
     array: '数组',
     null: 'null'
   };
+  const TYPE_GLYPHS = { string: 'T', number: '#', boolean: '◐', object: '{ }', array: '[ ]', null: '∅' };
 
   let seq = 0;
   const uid = () => 'n' + (++seq);
@@ -490,7 +519,9 @@
     const options = Object.keys(TYPE_LABELS).map((value) =>
       '<option value="' + value + '"' + (value === node.type ? ' selected' : '') + '>' + TYPE_LABELS[value] + '</option>'
     ).join('');
-    return '<select class="type-select ts-' + node.type + '" data-field="type" aria-label="字段类型">' + options + '</select>';
+    return '<span class="type-wrap ts-' + node.type + '">' +
+      '<span class="type-glyph" aria-hidden="true">' + TYPE_GLYPHS[node.type] + '</span>' +
+      '<select class="type-select" data-field="type" aria-label="字段类型">' + options + '</select></span>';
   }
 
   function keyCell(node, parentType, index, strong) {
@@ -523,9 +554,11 @@
     return '<div class="cell value-cell"></div>';
   }
 
-  function renderNode(node, index, parentType) {
+  function renderNode(node, index, parentType, depth) {
     const isGroup = node.type === 'object' || node.type === 'array';
-    const head = '<div class="row ' + (isGroup ? 'group-row' : 'scalar-row') + '" data-id="' + node.id + '">' +
+    const level = depth || 0;
+    let html = '<div class="field-card' + (isGroup ? ' is-group' : '') + (level ? ' nested' : '') + '">';
+    html += '<div class="row ' + (isGroup ? 'group-row' : 'scalar-row') + '" data-id="' + node.id + '">' +
       keyCell(node, parentType, index, isGroup) +
       '<div class="cell">' + typeSelect(node) + '</div>' +
       (isGroup
@@ -534,15 +567,13 @@
       '<div class="cell ops"><button class="icon-btn" data-action="delete" type="button" title="删除">' + ICON_TRASH + '</button></div>' +
       '</div>';
 
-    if (!isGroup) return head;
-
-    let html = head;
-    if (!node.collapsed) {
+    if (isGroup && !node.collapsed) {
       html += '<div class="children-block">';
-      html += node.children.map((child, i) => renderNode(child, i, node.type)).join('');
+      html += node.children.map((child, i) => renderNode(child, i, node.type, level + 1)).join('');
       html += '<div class="add-child-wrap"><button class="add-child" data-action="add-child" data-parent="' + node.id + '" type="button">＋ ' + (node.type === 'object' ? '添加字段' : '添加元素') + '</button></div>';
       html += '</div>';
     }
+    html += '</div>';
     return html;
   }
 
@@ -680,7 +711,8 @@
     if (!root.children.length) {
       treeEl.innerHTML = '<div class="empty-state">还没有参数，点下面的“添加参数”开始。</div>';
     } else {
-      treeEl.innerHTML = root.children.map((child, i) => renderNode(child, i, 'object')).join('');
+      treeEl.innerHTML = '<div class="field-list">' +
+        root.children.map((child, i) => renderNode(child, i, 'object', 0)).join('') + '</div>';
     }
     updatePreview();
     updateFieldCount();
