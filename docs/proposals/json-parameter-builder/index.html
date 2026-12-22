@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>启动参数 · 可视化编辑 — 方案原型</title>
+<style>
+  :root {
+    --bg: #f3f6fb;
+    --surface: #ffffff;
+    --line: #e6ecf5;
+    --line-soft: #eef2f8;
+    --text: #1d2738;
+    --text-2: #516079;
+    --muted: #8b97ab;
+    --primary: #3563e9;
+    --primary-soft: #eef4ff;
+    --green: #18a56a;
+    --code-bg: #f8faff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Inter", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    font-size: 14px;
+  }
+  button { font-family: inherit; }
+  [hidden] { display: none !important; }
+
+  /* ---------- top bar ---------- */
+  .topbar {
+    height: 56px; background: #fff; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 32px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+  .logo {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: linear-gradient(135deg, #4c7bff, #2952d9);
+    color: #fff; display: grid; place-items: center;
+    font-size: 13px; font-weight: 700; letter-spacing: -1px;
+    box-shadow: 0 5px 12px rgba(53, 99, 233, .24);
+  }
+  .brand-muted { color: var(--muted); font-weight: 400; font-size: 12px; padding-left: 12px; border-left: 1px solid #dfe6f0; }
+  .topbar-right { display: flex; align-items: center; gap: 14px; }
+  .proto-pill {
+    font-size: 11px; font-weight: 600; color: #2f5fd6; background: #edf3ff;
+    border: 1px solid #dbe7ff; padding: 4px 10px; border-radius: 999px;
+  }
+  .top-link { font-size: 12px; color: var(--muted); }
+
+  /* ---------- page ---------- */
+  .page { max-width: 1400px; margin: 0 auto; padding: 26px 32px 32px; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+  .eyebrow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #8b97ab; }
+  .eyebrow .current { color: #3e4c63; font-weight: 500; }
+  .eyebrow .sep { color: #c1cad8; }
+  h1 { margin: 8px 0 6px; font-size: 28px; letter-spacing: -.02em; line-height: 1.25; font-weight: 650; }
+  .preview-badge {
+    display: inline-block; vertical-align: 4px; margin-left: 10px;
+    font-size: 11px; font-weight: 600; color: #2f5fd6; background: #eaf1ff;
+    border: 1px solid #d7e3ff; border-radius: 999px; padding: 3px 10px; letter-spacing: 0;
+  }
+  .sub { margin: 0; color: #7f8ca2; font-size: 13px; }
+  .head-actions { display: flex; gap: 10px; padding-bottom: 4px; }
+  .btn {
+    height: 36px; border-radius: 9px; padding: 0 16px; font-size: 13px; cursor: pointer;
+    border: 1px solid #dfe6f1; background: #fff; color: #3c4b63; font-weight: 500;
+  }
+  .btn.primary {
+    background: linear-gradient(180deg, #4472f0, #315be0); color: #fff; border-color: #315be0;
+    box-shadow: 0 5px 12px rgba(49, 91, 224, .22);
+  }
+  .btn:hover { filter: brightness(.98); }
+
+  /* ---------- workspace ---------- */
+  .workspace {
+    display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, .88fr);
+    gap: 18px; margin-top: 18px; align-items: stretch;
+  }
+  .panel {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(31, 45, 80, .05); overflow: hidden;
+  }
+  .form-panel { display: flex; flex-direction: column; min-height: 470px; }
+  .panel-head {
+    height: 54px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 18px; border-bottom: 1px solid var(--line-soft);
+  }
+  .tabs { display: flex; gap: 24px; height: 100%; }
+  .tab {
+    position: relative; height: 100%; padding: 0 2px; border: 0; background: none;
+    color: #7e8a9d; font-size: 14px; cursor: pointer;
+  }
+  .tab.active { color: #2458d6; font-weight: 600; }
+  .tab.active::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+    background: var(--primary); border-radius: 2px 2px 0 0;
+  }
+  .panel-tools { display: flex; gap: 14px; }
+  .link-btn { border: 0; background: none; padding: 4px; color: #8490a3; font-size: 12px; cursor: pointer; }
+  .link-btn:hover { color: var(--primary); }
+
+  .hint-strip {
+    display: flex; align-items: center; gap: 8px; margin: 14px 18px 8px;
+    padding: 9px 12px; border-radius: 10px; background: #f2f6ff; border: 1px solid #e3ecff;
+    color: #4b5f86; font-size: 12px;
+  }
+  .hint-strip svg { flex: none; color: #4a74e8; }
+
+  .table-head {
+    display: grid; grid-template-columns: minmax(140px, 1.05fr) 104px minmax(150px, 1.32fr) 28px;
+    gap: 10px; align-items: center; padding: 8px 20px 6px 24px;
+    font-size: 12px; color: #98a3b5;
+  }
+  .tree { padding: 0 14px; }
+  .row {
+    display: grid; grid-template-columns: minmax(140px, 1.05fr) 104px minmax(150px, 1.32fr) 28px;
+    gap: 10px; align-items: center; padding: 5px 4px; border-radius: 10px;
+  }
+  .row:hover { background: #fbfcff; }
+  .cell { min-width: 0; display: flex; align-items: center; }
+  .key-cell { gap: 2px; }
+  .ops { justify-content: flex-end; }
+
+  .key-input {
+    width: 100%; height: 34px; padding: 0 8px; border: 1px solid transparent;
+    background: transparent; border-radius: 8px; color: #25324a; font-size: 13.5px; min-width: 0;
+  }
+  .key-input.key-strong { font-weight: 600; }
+  .key-input:hover { background: #f4f7fd; }
+  .key-input:focus { outline: none; background: #fff; border-color: #9db6f5; box-shadow: 0 0 0 3px rgba(53, 99, 233, .1); }
+  .index-label { color: #9aa5b6; font-size: 12px; padding-left: 8px; }
+  .chev {
+    width: 24px; height: 24px; flex: none; display: grid; place-items: center;
+    border: 0; background: none; border-radius: 6px; color: #8592a8; cursor: pointer;
+  }
+  .chev:hover { background: #eef3fc; color: #3f5fbd; }
+  .chev svg { transition: transform .15s ease; }
+  .chev.closed svg { transform: rotate(-90deg); }
+
+  .type-select {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 30px; border: 1px solid transparent;
+    border-radius: 8px; padding: 0 22px 0 9px; font-size: 12px; font-weight: 500; cursor: pointer;
+    background-color: #eef3ff; color: #2e5bd3; background-repeat: no-repeat;
+    background-position: right 7px center; background-size: 10px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23647aa6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+  .type-select:focus { outline: none; box-shadow: 0 0 0 3px rgba(53, 99, 233, .12); }
+  .ts-string { background-color: #eef3ff; color: #2e5bd3; }
+  .ts-number { background-color: #f1edff; color: #6845d4; }
+  .ts-boolean { background-color: #e9f8f1; color: #0e8a59; }
+  .ts-object { background-color: #fff4e5; color: #a9680a; }
+  .ts-array { background-color: #e7f7fb; color: #0d82a0; }
+  .ts-null { background-color: #f1f3f7; color: #6d7a8e; }
+
+  .value-input {
+    width: 100%; height: 34px; border: 1px solid #e2e8f2; border-radius: 8px; padding: 0 10px;
+    font-size: 13px; color: #2c3950; background: #fff; min-width: 0;
+  }
+  .value-input::placeholder { color: #b3bdcb; }
+  .value-input:focus { outline: none; border-color: #86a3f4; box-shadow: 0 0 0 3px rgba(53, 99, 233, .1); }
+  .value-cell { min-width: 0; }
+  .group-summary { color: #93a0b4; font-size: 12px; }
+
+  .children-block {
+    margin: 1px 0 4px 18px; padding: 2px 0 2px 10px;
+    border-left: 1px solid #e7edf7;
+    background: linear-gradient(90deg, rgba(247, 250, 255, .9), rgba(255, 255, 255, 0));
+    border-radius: 0 10px 10px 0;
+  }
+  .add-child-wrap { padding: 3px 4px 5px; }
+  .add-child {
+    border: 0; background: none; color: #4c74e3; font-size: 12px; cursor: pointer;
+    padding: 5px 8px; border-radius: 7px;
+  }
+  .add-child:hover { background: #edf3ff; }
+
+  .icon-btn {
+    width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: transparent;
+    border-radius: 8px; color: #a5afbf; cursor: pointer;
+  }
+  .icon-btn:hover { color: #e5484d; background: #fff1f0; }
+
+  .bool-wrap { display: flex; align-items: center; gap: 8px; }
+  .switch {
+    width: 34px; height: 20px; border-radius: 999px; border: 0; background: #c9d2e0; position: relative;
+    cursor: pointer; transition: background .15s; flex: none;
+  }
+  .switch span { position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; background: #fff; border-radius: 50%; transition: left .15s; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .switch.on { background: #22a56c; }
+  .switch.on span { left: 16px; }
+  .bool-text { font-size: 12px; color: #6e7c92; font-family: ui-monospace, Consolas, monospace; }
+  .null-value { font-size: 12px; color: #8a96a9; font-family: ui-monospace, Consolas, monospace; }
+
+  .add-root { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 6px 18px 10px; }
+  .add-btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px;
+    border: 1px dashed #b8c8e8; border-radius: 9px; background: #f8faff; color: #3563e9;
+    font-size: 13px; font-weight: 500; cursor: pointer;
+  }
+  .add-btn:hover { background: #eef4ff; border-color: #8eabf0; }
+  .quick-add { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: #98a4b6; font-size: 12px; }
+  .chip {
+    border: 1px solid #e6ebf5; background: #fff; color: #5f6d83; border-radius: 999px;
+    padding: 3px 10px; font-size: 12px; cursor: pointer;
+  }
+  .chip:hover { border-color: #a9bdf0; color: #2f57c8; }
+  .empty-state { padding: 34px 16px; text-align: center; color: #99a5b8; font-size: 13px; }
+
+  .panel-foot {
+    margin-top: auto; border-top: 1px solid var(--line-soft); background: #fbfcfe;
+    padding: 12px 18px; display: flex; align-items: center; justify-content: space-between;
+    color: #8d99ac; font-size: 12px;
+  }
+  .panel-foot b { color: #43536d; font-weight: 600; }
+  .foot-live { display: inline-flex; align-items: center; gap: 7px; }
+  .tiny-dot { width: 6px; height: 6px; border-radius: 50%; background: #25b072; }
+
+  .json-pane { padding: 18px; display: flex; flex-direction: column; flex: 1; gap: 10px; }
+  .json-pane textarea {
+    flex: 1; min-height: 380px; resize: none; border: 1px solid #e0e7f2; border-radius: 12px;
+    background: #fafcff; padding: 14px 16px; color: #303e56; font-size: 13px; line-height: 1.7;
+    font-family: "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  }
+  .json-pane textarea:focus { outline: none; border-color: #8aa7f5; box-shadow: 0 0 0 3px rgba(53, 99, 233, .1); }
+  .json-pane-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .json-error { color: #d43c41; font-size: 12px; line-height: 1.5; }
+
+  /* ---------- preview panel ---------- */
+  .preview-panel { display: flex; flex-direction: column; min-height: 470px; background: #fff; }
+  .preview-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 0; }
+  .preview-title { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #25334d; font-size: 14px; }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #21ad6f; box-shadow: 0 0 0 3px rgba(33, 173, 111, .13); }
+  .sync-pill { font-size: 11px; color: #157f59; background: #e9f8f1; padding: 2px 8px; border-radius: 999px; font-weight: 500; }
+  .copy-btn {
+    display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px;
+    border: 1px solid #e0e7f2; border-radius: 8px; background: #fff; color: #4a5a73; font-size: 12px; cursor: pointer;
+  }
+  .copy-btn:hover { border-color: #b7c8ee; color: #2f57c8; background: #f8faff; }
+  .code-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 0; font-size: 12px; }
+  .file-name { color: #7788a2; font-family: "JetBrains Mono", Consolas, monospace; font-size: 11.5px; }
+  .valid-badge { color: #188f5d; background: #ebf9f2; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+  .code-box {
+    margin: 10px 16px 0; padding: 15px 0; border-radius: 12px; background: var(--code-bg);
+    border: 1px solid #e7edf8; flex: 1; min-height: 280px; overflow: auto;
+  }
+  .code-line {
+    display: flex; gap: 16px; padding: 0 16px 0 12px; line-height: 25px;
+    font-family: "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace; font-size: 13px;
+  }
+  .ln { width: 22px; flex: none; text-align: right; color: #b7c1d2; user-select: none; }
+  .code-line code { white-space: pre; color: #46546a; }
+  .tk-key { color: #2458c6; }
+  .tk-punc { color: #8d9bb0; }
+  .tk-str { color: #0c8a63; }
+  .tk-num { color: #8b4dc8; }
+  .tk-lit { color: #bf6f08; }
+  .preview-foot {
+    display: flex; justify-content: space-between; align-items: center; padding: 13px 18px 15px;
+    color: #8d99ac; font-size: 12px;
+  }
+  .preview-tip { display: flex; align-items: center; gap: 6px; color: #8d99ac; }
+
+  /* ---------- notes ---------- */
+  .notes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 18px; }
+  .note {
+    display: flex; gap: 12px; padding: 15px 16px; background: #fff; border: 1px solid var(--line);
+    border-radius: 14px; box-shadow: 0 6px 20px rgba(31, 45, 80, .035);
+  }
+  .note-index {
+    width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+    background: #eef3ff; color: #3563e9; border-radius: 8px; font-size: 11px; font-weight: 700;
+  }
+  .note h3 { margin: 2px 0 4px; font-size: 13px; font-weight: 600; color: #2c3a52; }
+  .note p { margin: 0; font-size: 12px; line-height: 1.65; color: #8793a7; }
+  .foot-note { margin-top: 18px; text-align: center; color: #a0abbb; font-size: 11.5px; }
+
+  /* ---------- toast ---------- */
+  .toast {
+    position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 12px);
+    background: #1f2b3f; color: #fff; padding: 10px 16px; border-radius: 10px;
+    font-size: 13px; box-shadow: 0 10px 26px rgba(16, 26, 46, .22);
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 50;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 1060px) {
+    .workspace { grid-template-columns: 1fr; }
+    .notes { grid-template-columns: 1fr; }
+    .page-head { align-items: flex-start; flex-direction: column; }
+  }
+  @media (max-width: 620px) {
+    .page { padding: 18px 14px 24px; }
+    .topbar { padding: 0 16px; }
+    .brand-muted { display: none; }
+    .table-head { display: none; }
+    .row { grid-template-columns: 1fr 96px 28px; }
+    .row .value-cell, .row .group-summary { grid-column: 1 / 3; }
+    .row .ops { grid-column: 3; grid-row: 1; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">{ }</span>
+    <span>参数构建器</span>
+    <span class="brand-muted">JSON FORM BUILDER</span>
+  </div>
+  <div class="topbar-right">
+    <span class="proto-pill">方案原型 · 可交互</span>
+    <span class="top-link">Element Plus / Ant Design 均可落地</span>
+  </div>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">
+        <span>任务配置</span><span class="sep">/</span>
+        <span>创建任务</span><span class="sep">/</span>
+        <span class="current">启动参数</span>
+      </div>
+      <h1>启动参数 <span class="preview-badge">结构化编辑</span></h1>
+      <p class="sub">把 JSON 变成好填的表单，右侧实时得到原生 JSON——不用再手写引号、逗号和花括号。</p>
+    </div>
+    <div class="head-actions">
+      <button class="btn" id="importBtn" type="button">导入 JSON</button>
+      <button class="btn primary" id="saveBtn" type="button">保存参数</button>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <section class="panel form-panel">
+      <div class="panel-head">
+        <div class="tabs">
+          <button class="tab active" data-tab="form" type="button">可视化表单</button>
+          <button class="tab" data-tab="json" type="button">JSON 源码</button>
+        </div>
+        <div class="panel-tools">
+          <button class="link-btn" id="expandAll" type="button">全部展开</button>
+          <button class="link-btn" id="collapseAll" type="button">全部收起</button>
+        </div>
+      </div>
+
+      <div id="form-pane">
+        <div class="hint-strip">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg>
+          <span>用表单填写，不再手写引号和花括号；右侧实时生成可直接使用的 JSON。</span>
+        </div>
+        <div class="table-head">
+          <span>参数名</span><span>类型</span><span>值</span><span></span>
+        </div>
+        <div id="tree" class="tree"></div>
+        <div class="add-root">
+          <button class="add-btn" id="addRoot" type="button">＋ 添加参数</button>
+          <div class="quick-add">
+            <span>快捷添加</span>
+            <button class="chip" data-add="number" type="button">＋ 数字</button>
+            <button class="chip" data-add="boolean" type="button">＋ 布尔</button>
+            <button class="chip" data-add="object" type="button">＋ 对象</button>
+            <button class="chip" data-add="array" type="button">＋ 数组</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="json-pane" class="json-pane" hidden>
+        <textarea id="json-editor" spellcheck="false" aria-label="JSON 源码"></textarea>
+        <div class="json-pane-actions">
+          <span id="json-error" class="json-error"></span>
+          <button class="btn primary" id="applyJson" type="button">解析并应用到表单</button>
+        </div>
+      </div>
+
+      <div class="panel-foot">
+        <span class="foot-live"><span class="tiny-dot"></span> 修改实时同步到右侧 JSON</span>
+        <span>共 <b id="field-count">0</b> 个字段</span>
+      </div>
+    </section>
+
+    <aside class="panel preview-panel">
+      <div class="preview-head">
+        <div class="preview-title">
+          <span class="live-dot"></span>原生 JSON
+          <span class="sync-pill">实时同步</span>
+        </div>
+        <button class="copy-btn" id="copyBtn" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+          复制
+        </button>
+      </div>
+      <div class="code-toolbar">
+        <span class="file-name">launch_params.json</span>
+        <span class="valid-badge">✓ JSON 语法有效</span>
+      </div>
+      <div class="code-box" id="codeBox">
+        <div id="json-lines"></div>
+      </div>
+      <div class="preview-foot">
+        <span id="json-meta">0 行 · 0 字符</span>
+        <span class="preview-tip">可直接粘贴到启动参数</span>
+      </div>
+    </aside>
+  </div>
+
+  <section class="notes">
+    <div class="note">
+      <div class="note-index">01</div>
+      <div>
+        <h3>输入像填表，不再像写代码</h3>
+        <p>键 / 类型 / 值三列，字符串、数字、布尔、对象、数组都能直接选；支持嵌套和折叠。</p>
+      </div>
+    </div>
+    <div class="note">
+      <div class="note-index">02</div>
+      <div>
+        <h3>右边就是答案</h3>
+        <p>每次修改即时生成格式化的原生 JSON，带语法高亮、字符统计和一键复制。</p>
+      </div>
+    </div>
+    <div class="note">
+      <div class="note-index">03</div>
+      <div>
+        <h3>高级用户仍可用 JSON</h3>
+        <p>切到“JSON 源码”直接粘贴，点“解析并应用到表单”即可变回可视化字段。</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="foot-note">交互原型 · 场景取自“任务配置 / 启动参数”，可直接打开本页体验添加、切换类型、双向同步</div>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  const TYPE_LABELS = {
+    string: '字符串',
+    number: '数字',
+    boolean: '布尔',
+    object: '对象',
+    array: '数组',
+    null: 'null'
+  };
+
+  let seq = 0;
+  const uid = () => 'n' + (++seq);
+
+  function makeNode(type, key) {
+    const node = { id: uid(), type: type || 'string', key: key || '', collapsed: false };
+    if (node.type === 'object' || node.type === 'array') node.children = [];
+    else if (node.type === 'string') node.value = '';
+    else if (node.type === 'number') node.value = '0';
+    else if (node.type === 'boolean') node.value = true;
+    else node.value = null;
+    return node;
+  }
+
+  const root = { id: 'root', type: 'object', key: '', children: [] };
+  (function seed() {
+    const launch = makeNode('object', 'launch');
+    const pkg = makeNode('string', 'package_version');
+    pkg.value = '0.00.39347.59';
+    launch.children.push(pkg);
+    const server = makeNode('string', 'ServerName');
+    server.value = '私服-夏佳琪';
+    root.children.push(launch, server);
+  })();
+
+  const $ = (sel, el) => (el || document).querySelector(sel);
+  const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+
+  const ICON_TRASH = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M18 7l-1 13H7L6 7"/><path d="M10 11v5M14 11v5"/></svg>';
+  const ICON_CHEV = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+
+  const treeEl = $('#tree');
+
+  function typeSelect(node) {
+    const options = Object.keys(TYPE_LABELS).map((value) =>
+      '<option value="' + value + '"' + (value === node.type ? ' selected' : '') + '>' + TYPE_LABELS[value] + '</option>'
+    ).join('');
+    return '<select class="type-select ts-' + node.type + '" data-field="type" aria-label="字段类型">' + options + '</select>';
+  }
+
+  function keyCell(node, parentType, index, strong) {
+    if (parentType === 'array') {
+      return '<div class="cell key-cell"><span class="index-label">项目 ' + (index + 1) + '</span></div>';
+    }
+    return '<div class="cell key-cell">' +
+      (node.type === 'object' || node.type === 'array'
+        ? '<button class="chev' + (node.collapsed ? ' closed' : '') + '" data-action="toggle-collapse" type="button" aria-label="展开或折叠">' + ICON_CHEV + '</button>'
+        : '') +
+      '<input class="key-input' + (strong ? ' key-strong' : '') + '" data-field="key" value="' + esc(node.key) + '" placeholder="参数名" spellcheck="false" aria-label="参数名" />' +
+      '</div>';
+  }
+
+  function valueCell(node) {
+    if (node.type === 'string') {
+      return '<div class="cell value-cell"><input class="value-input" data-field="value" value="' + esc(node.value) + '" placeholder="输入文本" spellcheck="false" /></div>';
+    }
+    if (node.type === 'number') {
+      return '<div class="cell value-cell"><input class="value-input" type="number" data-field="value" value="' + esc(node.value) + '" placeholder="0" /></div>';
+    }
+    if (node.type === 'boolean') {
+      return '<div class="cell value-cell"><div class="bool-wrap">' +
+        '<button class="switch' + (node.value ? ' on' : '') + '" data-action="toggle-bool" type="button" aria-label="切换布尔值"><span></span></button>' +
+        '<span class="bool-text">' + (node.value ? 'true' : 'false') + '</span></div></div>';
+    }
+    if (node.type === 'null') {
+      return '<div class="cell value-cell"><span class="null-value">null</span></div>';
+    }
+    return '<div class="cell value-cell"></div>';
+  }
+
+  function renderNode(node, index, parentType) {
+    const isGroup = node.type === 'object' || node.type === 'array';
+    const head = '<div class="row ' + (isGroup ? 'group-row' : 'scalar-row') + '" data-id="' + node.id + '">' +
+      keyCell(node, parentType, index, isGroup) +
+      '<div class="cell">' + typeSelect(node) + '</div>' +
+      (isGroup
+        ? '<div class="cell group-summary">' + (node.type === 'object' ? '包含 ' + node.children.length + ' 个字段' : '包含 ' + node.children.length + ' 个元素') + '</div>'
+        : valueCell(node)) +
+      '<div class="cell ops"><button class="icon-btn" data-action="delete" type="button" title="删除">' + ICON_TRASH + '</button></div>' +
+      '</div>';
+
+    if (!isGroup) return head;
+
+    let html = head;
+    if (!node.collapsed) {
+      html += '<div class="children-block">';
+      html += node.children.map((child, i) => renderNode(child, i, node.type)).join('');
+      html += '<div class="add-child-wrap"><button class="add-child" data-action="add-child" data-parent="' + node.id + '" type="button">＋ ' + (node.type === 'object' ? '添加字段' : '添加元素') + '</button></div>';
+      html += '</div>';
+    }
+    return html;
+  }
+
+  const byId = new Map();
+  const parentOf = new Map();
+
+  function rebuildMaps() {
+    byId.clear();
+    parentOf.clear();
+    byId.set('root', root);
+    parentOf.set('root', null);
+    (function walk(node) {
+      (node.children || []).forEach((child) => {
+        byId.set(child.id, node === root ? child : child);
+        parentOf.set(child.id, node);
+        walk(child);
+      });
+    })(root);
+  }
+
+  function uniqueKey(children, base) {
+    const used = new Set(children.map((child) => child.key));
+    let name = base;
+    let i = 2;
+    while (used.has(name)) name = base + '_' + i++;
+    return name;
+  }
+
+  function toPlain(node) {
+    if (node.type === 'object') {
+      const obj = {};
+      (node.children || []).forEach((child) => { obj[child.key] = toPlain(child); });
+      return obj;
+    }
+    if (node.type === 'array') return (node.children || []).map(toPlain);
+    if (node.type === 'number') {
+      const n = Number(node.value);
+      return Number.isFinite(n) ? n : 0;
+    }
+    if (node.type === 'boolean') return !!node.value;
+    if (node.type === 'null') return null;
+    return node.value == null ? '' : String(node.value);
+  }
+
+  function fromPlain(value, key) {
+    if (Array.isArray(value)) {
+      const node = makeNode('array', key || '');
+      node.children = value.map((item) => fromPlain(item, ''));
+      return node;
+    }
+    if (value && typeof value === 'object') {
+      const node = makeNode('object', key || '');
+      node.children = Object.keys(value).map((k) => fromPlain(value[k], k));
+      return node;
+    }
+    if (typeof value === 'number') {
+      const node = makeNode('number', key || '');
+      node.value = String(value);
+      return node;
+    }
+    if (typeof value === 'boolean') {
+      const node = makeNode('boolean', key || '');
+      node.value = value;
+      return node;
+    }
+    if (value === null) return makeNode('null', key || '');
+    const node = makeNode('string', key || '');
+    node.value = String(value);
+    return node;
+  }
+
+  function convertType(node, nextType) {
+    if (node.type === nextType) return;
+    node.type = nextType;
+    node.collapsed = false;
+    if (nextType === 'object' || nextType === 'array') {
+      node.children = node.children || [];
+      delete node.value;
+    } else {
+      delete node.children;
+      if (nextType === 'string') node.value = '';
+      else if (nextType === 'number') node.value = '0';
+      else if (nextType === 'boolean') node.value = true;
+      else node.value = null;
+    }
+  }
+
+  function countFields() {
+    let count = 0;
+    (function walk(node) {
+      (node.children || []).forEach((child) => { count += 1; walk(child); });
+    })(root);
+    return count;
+  }
+
+  function highlight(line) {
+    const re = /("(?:\\.|[^"\\])*")(\s*:)?|\b(?:true|false|null)\b|-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/g;
+    let out = '';
+    let last = 0;
+    let match;
+    while ((match = re.exec(line))) {
+      out += esc(line.slice(last, match.index));
+      if (match[1]) {
+        if (match[2]) {
+          out += '<span class="tk-key">' + esc(match[1]) + '</span><span class="tk-punc">' + esc(match[2]) + '</span>';
+        } else {
+          out += '<span class="tk-str">' + esc(match[0]) + '</span>';
+        }
+      } else if (match[0] === 'true' || match[0] === 'false' || match[0] === 'null') {
+        out += '<span class="tk-lit">' + match[0] + '</span>';
+      } else {
+        out += '<span class="tk-num">' + match[0] + '</span>';
+      }
+      last = match.index + match[0].length;
+    }
+    out += esc(line.slice(last));
+    return out;
+  }
+
+  function updatePreview() {
+    const json = JSON.stringify(toPlain(root), null, 2);
+    const lines = json.split('\n');
+    $('#json-lines').innerHTML = lines.map((line, i) =>
+      '<div class="code-line"><span class="ln">' + (i + 1) + '</span><code>' + (highlight(line) || '&nbsp;') + '</code></div>'
+    ).join('');
+    $('#json-meta').textContent = lines.length + ' 行 · ' + json.length + ' 字符';
+  }
+
+  function updateFieldCount() {
+    $('#field-count').textContent = String(countFields());
+  }
+
+  function renderTree(focusId) {
+    rebuildMaps();
+    if (!root.children.length) {
+      treeEl.innerHTML = '<div class="empty-state">还没有参数，点下面的“添加参数”开始。</div>';
+    } else {
+      treeEl.innerHTML = root.children.map((child, i) => renderNode(child, i, 'object')).join('');
+    }
+    updatePreview();
+    updateFieldCount();
+    if (focusId) {
+      const input = treeEl.querySelector('[data-id="' + focusId + '"] .key-input');
+      if (input) { input.focus(); input.select(); }
+    }
+  }
+
+  function addRootField(type) {
+    const node = makeNode(type, uniqueKey(root.children, 'new_param'));
+    root.children.push(node);
+    renderTree(node.id);
+  }
+
+  /* ---------- tree events ---------- */
+  treeEl.addEventListener('input', (event) => {
+    const target = event.target;
+    const field = target.getAttribute('data-field');
+    if (field !== 'key' && field !== 'value') return;
+    const row = target.closest('[data-id]');
+    const node = row && byId.get(row.getAttribute('data-id'));
+    if (!node) return;
+    if (field === 'key') node.key = target.value;
+    else node.value = target.value;
+    updatePreview();
+  });
+
+  treeEl.addEventListener('change', (event) => {
+    const target = event.target;
+    if (target.getAttribute('data-field') !== 'type') return;
+    const row = target.closest('[data-id]');
+    const node = row && byId.get(row.getAttribute('data-id'));
+    if (!node) return;
+    convertType(node, target.value);
+    renderTree();
+  });
+
+  treeEl.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-action]');
+    if (!button) return;
+    const action = button.getAttribute('data-action');
+    const row = button.closest('[data-id]');
+
+    if (action === 'add-child') {
+      const parent = byId.get(button.getAttribute('data-parent'));
+      if (!parent) return;
+      const isObject = parent.type === 'object';
+      const child = makeNode('string', isObject ? uniqueKey(parent.children, 'new_field') : '');
+      parent.children.push(child);
+      renderTree(child.id);
+      return;
+    }
+
+    if (!row) return;
+    const node = byId.get(row.getAttribute('data-id'));
+    if (!node) return;
+
+    if (action === 'delete') {
+      const parent = parentOf.get(node.id);
+      if (!parent) return;
+      parent.children = parent.children.filter((child) => child.id !== node.id);
+      renderTree();
+    } else if (action === 'toggle-collapse') {
+      node.collapsed = !node.collapsed;
+      renderTree();
+    } else if (action === 'toggle-bool') {
+      node.value = !node.value;
+      renderTree();
+    }
+  });
+
+  /* ---------- toolbar ---------- */
+  $('#addRoot').addEventListener('click', () => addRootField('string'));
+  $$('.chip[data-add]').forEach((chip) => {
+    chip.addEventListener('click', () => addRootField(chip.getAttribute('data-add')));
+  });
+
+  function setAllCollapsed(value) {
+    (function walk(node) {
+      (node.children || []).forEach((child) => {
+        if (child.type === 'object' || child.type === 'array') child.collapsed = value;
+        walk(child);
+      });
+    })(root);
+    renderTree();
+  }
+  $('#collapseAll').addEventListener('click', () => setAllCollapsed(true));
+  $('#expandAll').addEventListener('click', () => setAllCollapsed(false));
+
+  /* ---------- tabs ---------- */
+  const formPane = $('#form-pane');
+  const jsonPane = $('#json-pane');
+  const jsonEditor = $('#json-editor');
+  const jsonError = $('#json-error');
+
+  function setTab(tab) {
+    const isJson = tab === 'json';
+    $$('.tab').forEach((button) => button.classList.toggle('active', button.getAttribute('data-tab') === tab));
+    formPane.hidden = isJson;
+    jsonPane.hidden = !isJson;
+    if (isJson) {
+      jsonEditor.value = JSON.stringify(toPlain(root), null, 2);
+      jsonError.textContent = '';
+      setTimeout(() => jsonEditor.focus(), 0);
+    }
+  }
+
+  $$('.tab').forEach((button) => {
+    button.addEventListener('click', () => setTab(button.getAttribute('data-tab')));
+  });
+
+  $('#importBtn').addEventListener('click', () => {
+    setTab('json');
+    showToast('粘贴 JSON 后点“解析并应用到表单”');
+  });
+
+  $('#applyJson').addEventListener('click', () => {
+    try {
+      const parsed = JSON.parse(jsonEditor.value);
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('顶层必须是对象 { ... }');
+      }
+      root.children = Object.keys(parsed).map((key) => fromPlain(parsed[key], key));
+      jsonError.textContent = '';
+      renderTree();
+      setTab('form');
+      showToast('已解析并应用到表单');
+    } catch (error) {
+      jsonError.textContent = 'JSON 解析失败：' + (error && error.message ? error.message : '格式错误');
+    }
+  });
+
+  /* ---------- copy / toast ---------- */
+  let toastTimer = null;
+  function showToast(text) {
+    const toast = $('#toast');
+    toast.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+  }
+
+  async function copyJson() {
+    const text = JSON.stringify(toPlain(root), null, 2);
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch (error) {
+      try {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(area);
+      } catch (fallbackError) {
+        ok = false;
+      }
+    }
+    if (!ok) {
+      const codes = $$('#json-lines code');
+      if (codes.length) {
+        const range = document.createRange();
+        range.setStartBefore(codes[0]);
+        range.setEndAfter(codes[codes.length - 1]);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+    }
+    showToast(ok ? '已复制原生 JSON' : '已选中 JSON，按 Ctrl+C 复制');
+  }
+  $('#copyBtn').addEventListener('click', copyJson);
+
+  $('#saveBtn').addEventListener('click', () => {
+    renderTree();
+    showToast('原型演示：参数已保存');
+  });
+
+  /* ---------- boot ---------- */
+  renderTree();
+  if (new URLSearchParams(location.search).get('view') === 'json' || location.hash === '#json') {
+    setTab('json');
+  }
+})();
+</script>
+</body>
+</html>
