@@ -3,7 +3,7 @@
   "schemaVersion": 2,
   "generatedBy": "scripts/generate-registry.mjs",
   "platformVersion": "1.0.0",
-  "inputDigest": "86d1539beb189648e3f220e23d66c7120349538b40f295f43515ad563bd71c8a",
+  "inputDigest": "5bb8537198231c93d53fa169008ce9817f6711c603f93ee3b2b07fb98891a7db",
   "tools": [
     {
       "id": "base64",
@@ -189,7 +189,7 @@
         "level": "community"
       },
       "featured": false,
-      "sourceHash": "4b60ff67984337e2f6f16e927e6c76b17230839297e3cdbc0390093725604c51",
+      "sourceHash": "0933acd03075a16285735475ee48038bc1b57825e8963b468e153b924bb28058",
       "sourcePath": "tools/json-parameter-builder",
       "native": {
         "runtime": "client",

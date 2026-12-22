@@ -2,34 +2,42 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { App, Button, Empty, Input, Segmented, Switch } from 'antd';
+import { App, Button, Checkbox, Empty, Input, Radio, Segmented, Select, Slider, Switch } from 'antd';
 import { ChevronDown, Copy, Info, Plus, RotateCcw, Trash2 } from 'lucide-react';
 
 import type { ToolProps } from '@/lib/tool-runtime';
 import {
+  DEFAULT_COLOR,
   TYPE_GLYPHS,
-  TYPE_LABELS,
-  convertNodeType,
+  WIDGET_DEFS,
+  WIDGET_GROUPS,
+  WIDGET_ORDER,
+  convertNodeWidget,
   countFields,
   createInitialRoot,
   createNode,
   createRoot,
+  createWidgetNode,
   findDuplicateKeys,
   findNodeById,
   fromPlain,
+  getNodeOptions,
+  getWidget,
+  parseOptionText,
   removeNodeById,
   setAllCollapsed,
+  setNodeOptions,
+  setStringArray,
   toPlain,
   uniqueKey,
   updateNodeById,
 } from './model';
-import type { JsonNode, JsonNodeType } from './model';
+import type { JsonNode, JsonNodeType, JsonWidget } from './model';
 import styles from './JsonParameterBuilder.module.css';
 
 type BuilderView = 'form' | 'json';
 
-const TYPE_ORDER: JsonNodeType[] = ['string', 'number', 'boolean', 'object', 'array', 'null'];
-const QUICK_ADD_TYPES: JsonNodeType[] = ['number', 'boolean', 'object', 'array'];
+const QUICK_ADD_WIDGETS: JsonWidget[] = ['number', 'switch', 'toggle', 'slider', 'multiselect', 'date', 'color'];
 
 const TYPE_CLASS: Record<JsonNodeType, string> = {
   string: styles.typeString,
@@ -39,6 +47,10 @@ const TYPE_CLASS: Record<JsonNodeType, string> = {
   array: styles.typeArray,
   null: styles.typeNull,
 };
+
+function isChoiceWidget(widget: JsonWidget): boolean {
+  return widget === 'select' || widget === 'radio' || widget === 'multiselect' || widget === 'checkbox';
+}
 
 const HTML_ENTITIES: Record<string, string> = {
   '&': '&amp;',
@@ -86,6 +98,7 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
   const [source, setSource] = useState('');
   const [sourceError, setSourceError] = useState('');
   const [focusId, setFocusId] = useState<string | null>(null);
+  const [optionDraft, setOptionDraft] = useState<{ nodeId: string; text: string } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const json = useMemo(() => JSON.stringify(toPlain(root), null, 2), [root]);
@@ -111,12 +124,13 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
     if (next === 'json') {
       setSource(json);
       setSourceError('');
+      setOptionDraft(null);
     }
     setView(next);
   }
 
-  function handleAddRoot(type: JsonNodeType) {
-    const child = createNode(type, uniqueKey(root.children ?? [], 'new_param'));
+  function handleAddRoot(widget: JsonWidget) {
+    const child = createWidgetNode(widget, uniqueKey(root.children ?? [], 'new_param'));
     setRoot((current) => ({ ...current, children: [...(current.children ?? []), child] }));
     setView('form');
     setFocusId(child.id);
@@ -134,6 +148,7 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
     setRoot(createInitialRoot());
     setView('form');
     setSourceError('');
+    setOptionDraft(null);
     message.success('已恢复示例参数');
   }
 
@@ -163,6 +178,7 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
       const record = parsed as Record<string, unknown>;
       setRoot(createRoot(Object.keys(record).map((key) => fromPlain(record[key], key))));
       setSourceError('');
+      setOptionDraft(null);
       setView('form');
       message.success('已解析并应用到表单');
     } catch (error) {
@@ -196,7 +212,7 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
     }
   }
 
-  function renderTypeSelect(node: JsonNode): ReactNode {
+  function renderWidgetSelect(node: JsonNode): ReactNode {
     return (
       <div className={`${styles.typeWrap} ${TYPE_CLASS[node.type]}`}>
         <span className={styles.typeGlyph} aria-hidden="true">
@@ -204,17 +220,22 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
         </span>
         <select
           className={styles.typeSelect}
-          value={node.type}
+          value={getWidget(node)}
           onChange={(event) => {
-            const nextType = event.target.value as JsonNodeType;
-            patchNode(node.id, (current) => convertNodeType(current, nextType));
+            const nextWidget = event.target.value as JsonWidget;
+            setOptionDraft(null);
+            patchNode(node.id, (current) => convertNodeWidget(current, nextWidget));
           }}
-          aria-label={`${node.key || '未命名参数'}的类型`}
+          aria-label={`${node.key || '未命名参数'}的控件`}
         >
-          {TYPE_ORDER.map((type) => (
-            <option key={type} value={type}>
-              {TYPE_LABELS[type]}
-            </option>
+          {WIDGET_GROUPS.map((group) => (
+            <optgroup key={group} label={group}>
+              {WIDGET_ORDER.filter((id) => WIDGET_DEFS[id].group === group).map((id) => (
+                <option key={id} value={id}>
+                  {WIDGET_DEFS[id].label}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <ChevronDown className={styles.typeChevron} size={10} aria-hidden="true" />
@@ -223,56 +244,289 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
   }
 
   function renderValue(node: JsonNode): ReactNode {
-    if (node.type === 'string' || node.type === 'number') {
-      const value = typeof node.value === 'string' ? node.value : '';
-      return (
-        <div className={styles.valueCell}>
+    const widget = getWidget(node);
+    const textValue = typeof node.value === 'string' ? node.value : '';
+    const boolValue = Boolean(node.value);
+    const options = getNodeOptions(node);
+    const valueLabel = `${node.key || '未命名参数'}的值`;
+    const draft = optionDraft?.nodeId === node.id ? optionDraft : null;
+
+    function setText(value: string) {
+      patchNode(node.id, (current) => ({ ...current, value }));
+    }
+
+    let content: ReactNode = null;
+
+    if (widget === 'text') {
+      content = (
+        <Input
+          size="small"
+          className={styles.valueInput}
+          value={textValue}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="输入文本"
+          aria-label={valueLabel}
+          spellCheck={false}
+        />
+      );
+    } else if (widget === 'textarea') {
+      content = (
+        <Input.TextArea
+          className={styles.textArea}
+          value={textValue}
+          onChange={(event) => setText(event.target.value)}
+          autoSize={{ minRows: 2, maxRows: 5 }}
+          placeholder="输入多行文本"
+          aria-label={valueLabel}
+          spellCheck={false}
+        />
+      );
+    } else if (widget === 'number') {
+      content = (
+        <Input
+          size="small"
+          className={styles.valueInput}
+          value={textValue}
+          inputMode="decimal"
+          onChange={(event) => setText(event.target.value)}
+          placeholder="0"
+          aria-label={valueLabel}
+          spellCheck={false}
+        />
+      );
+    } else if (widget === 'select') {
+      content = (
+        <Select
+          size="small"
+          className={styles.selectInput}
+          value={textValue || undefined}
+          placeholder="请选择"
+          options={options.map((option) => ({ label: option, value: option }))}
+          onChange={(value) => setText(value == null ? '' : String(value))}
+          aria-label={valueLabel}
+        />
+      );
+    } else if (widget === 'radio') {
+      content = (
+        <Radio.Group
+          className={styles.radioGroup}
+          value={textValue}
+          size="small"
+          optionType="button"
+          buttonStyle="solid"
+          options={options.map((option) => ({ label: option, value: option }))}
+          onChange={(event) => setText(String(event.target.value))}
+          aria-label={valueLabel}
+        />
+      );
+    } else if (widget === 'switch') {
+      content = (
+        <div className={styles.boolWrap}>
+          <Switch
+            size="small"
+            checked={boolValue}
+            onChange={(checked) => patchNode(node.id, (current) => ({ ...current, value: checked }))}
+            aria-label={valueLabel}
+          />
+          <span className={styles.boolLabel}>{boolValue ? 'true' : 'false'}</span>
+        </div>
+      );
+    } else if (widget === 'toggle') {
+      content = (
+        <div className={styles.toggleWrap} role="group" aria-label={`${node.key || '未命名参数'}的按钮开关`}>
+          <Segmented
+            className={styles.toggleGroup}
+            size="small"
+            value={boolValue ? 'on' : 'off'}
+            options={[
+              { label: '关', value: 'off' },
+              { label: '开', value: 'on' },
+            ]}
+            onChange={(value) => patchNode(node.id, (current) => ({ ...current, value: value === 'on' }))}
+          />
+          <span className={styles.boolLabel}>{boolValue ? 'true' : 'false'}</span>
+        </div>
+      );
+    } else if (widget === 'date') {
+      content = (
+        <Input
+          size="small"
+          type="date"
+          className={`${styles.valueInput} ${styles.dateInput}`}
+          value={/^\d{4}-\d{2}-\d{2}$/.test(textValue) ? textValue : ''}
+          onChange={(event) => setText(event.target.value)}
+          aria-label={valueLabel}
+        />
+      );
+    } else if (widget === 'color') {
+      const safeColor = /^#[0-9a-fA-F]{6}$/.test(textValue) ? textValue : DEFAULT_COLOR;
+      content = (
+        <div className={styles.colorRow}>
+          <label className={styles.colorSwatch} style={{ backgroundColor: safeColor }} title="选择颜色">
+            <input
+              type="color"
+              className={styles.colorNative}
+              value={safeColor}
+              onChange={(event) => setText(event.target.value)}
+              aria-label={`${node.key || '未命名参数'}的颜色`}
+            />
+          </label>
           <Input
             size="small"
-            className={styles.valueInput}
-            value={value}
-            inputMode={node.type === 'number' ? 'decimal' : undefined}
-            onChange={(event) => {
-              const nextValue = event.target.value;
-              patchNode(node.id, (current) => ({ ...current, value: nextValue }));
-            }}
-            placeholder={node.type === 'number' ? '0' : '输入文本'}
-            aria-label={`${node.key || '未命名参数'}的值`}
+            className={`${styles.valueInput} ${styles.colorText}`}
+            value={textValue}
+            onChange={(event) => setText(event.target.value)}
+            placeholder={DEFAULT_COLOR}
+            aria-label={valueLabel}
             spellCheck={false}
           />
         </div>
       );
-    }
-
-    if (node.type === 'boolean') {
-      return (
-        <div className={styles.valueCell}>
-          <div className={styles.boolWrap}>
-            <Switch
-              size="small"
-              checked={Boolean(node.value)}
-              onChange={(checked) => patchNode(node.id, (current) => ({ ...current, value: checked }))}
-              aria-label={`${node.key || '未命名参数'}的布尔值`}
-            />
-            <span className={styles.boolLabel}>{node.value ? 'true' : 'false'}</span>
-          </div>
+    } else if (widget === 'slider') {
+      const numeric = Number(textValue);
+      const safeNumber = Number.isFinite(numeric) ? numeric : 0;
+      content = (
+        <div className={styles.sliderRow} role="group" aria-label={`${node.key || '未命名参数'}的滑块`}>
+          <Slider
+            className={styles.slider}
+            min={Math.min(0, safeNumber)}
+            max={Math.max(100, safeNumber)}
+            value={safeNumber}
+            onChange={(value) => setText(String(value))}
+            tooltip={{ open: false }}
+          />
+          <Input
+            size="small"
+            className={`${styles.valueInput} ${styles.sliderNumber}`}
+            value={textValue}
+            inputMode="decimal"
+            onChange={(event) => setText(event.target.value)}
+            aria-label={valueLabel}
+            spellCheck={false}
+          />
         </div>
       );
-    }
-
-    if (node.type === 'null') {
-      return (
-        <div className={styles.valueCell}>
-          <span className={styles.nullValue}>null</span>
-        </div>
+    } else if (widget === 'multiselect') {
+      const selected = (node.children ?? [])
+        .filter((child) => child.type === 'string')
+        .map((child) => String(child.value ?? ''));
+      content = (
+        <Select
+          mode="multiple"
+          size="small"
+          className={styles.selectInput}
+          value={selected}
+          placeholder="请选择一个或多个选项"
+          options={options.map((option) => ({ label: option, value: option }))}
+          maxTagCount="responsive"
+          allowClear
+          onChange={(values) =>
+            patchNode(node.id, (current) => setStringArray(current, values.map((value) => String(value))))
+          }
+          aria-label={valueLabel}
+        />
       );
+    } else if (widget === 'checkbox') {
+      const selected = (node.children ?? [])
+        .filter((child) => child.type === 'string')
+        .map((child) => String(child.value ?? ''));
+      content = (
+        <Checkbox.Group
+          className={styles.checkboxGroup}
+          value={selected}
+          options={options.map((option) => ({ label: option, value: option }))}
+          onChange={(values) =>
+            patchNode(node.id, (current) => setStringArray(current, values.map((value) => String(value))))
+          }
+          aria-label={valueLabel}
+        />
+      );
+    } else if (widget === 'tags') {
+      const tags = (node.children ?? [])
+        .filter((child) => child.type === 'string')
+        .map((child) => String(child.value ?? ''));
+      content = (
+        <Select
+          mode="tags"
+          size="small"
+          className={styles.selectInput}
+          value={tags}
+          placeholder="输入后按回车添加标签"
+          suffixIcon={null}
+          tokenSeparators={[',', '，']}
+          notFoundContent={null}
+          onChange={(values) =>
+            patchNode(node.id, (current) => setStringArray(current, values.map((value) => String(value))))
+          }
+          aria-label={valueLabel}
+        />
+      );
+    } else if (widget === 'null') {
+      content = <span className={styles.nullValue}>null</span>;
     }
 
-    return <div className={styles.valueCell} />;
+    return (
+      <div className={styles.fieldValue}>
+        {content}
+        {isChoiceWidget(widget) ? (
+          <>
+            <div className={styles.optionBar}>
+              <span className={styles.optionSummary} title={options.join('、')}>
+                {options.length > 0 ? `选项：${options.join(' · ')}` : '未设置选项'}
+              </span>
+              <button
+                type="button"
+                className={styles.optionEdit}
+                onClick={() => {
+                  setOptionDraft((current) =>
+                    current?.nodeId === node.id ? null : { nodeId: node.id, text: getNodeOptions(node).join('\n') },
+                  );
+                }}
+              >
+                {draft ? '收起' : '编辑选项'}
+              </button>
+            </div>
+            {draft ? (
+              <div className={styles.optionEditor}>
+                <span className={styles.optionEditorHint}>每行一个选项，应用后立即生效</span>
+                <Input.TextArea
+                  className={styles.optionTextarea}
+                  value={draft.text}
+                  onChange={(event) => {
+                    const text = event.target.value;
+                    setOptionDraft((current) => (current ? { ...current, text } : current));
+                  }}
+                  autoSize={{ minRows: 2, maxRows: 5 }}
+                  placeholder={'选项一\n选项二\n选项三'}
+                  spellCheck={false}
+                />
+                <div className={styles.optionEditorActions}>
+                  <Button size="small" type="text" onClick={() => setOptionDraft(null)}>
+                    取消
+                  </Button>
+                  <Button
+                    size="small"
+                    type="primary"
+                    onClick={() => {
+                      const nextOptions = parseOptionText(draft.text);
+                      patchNode(node.id, (current) => setNodeOptions(current, nextOptions));
+                      setOptionDraft(null);
+                    }}
+                  >
+                    应用选项
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    );
   }
 
   function renderNode(node: JsonNode, parentType: JsonNodeType, index: number, depth: number): ReactNode {
-    const isGroup = node.type === 'object' || node.type === 'array';
+    const widget = getWidget(node);
+    const isGroup = node.type === 'object' || (node.type === 'array' && widget === 'array');
     const isArrayItem = parentType === 'array';
     const childCount = node.children?.length ?? 0;
 
@@ -282,7 +536,7 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
         data-node-id={node.id}
         className={`${styles.fieldCard} ${depth > 0 ? styles.nested : ''}`}
       >
-        <div className={styles.row}>
+        <div className={styles.fieldHead}>
           <div className={styles.keyCell}>
             {isGroup ? (
               <button
@@ -319,15 +573,13 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
             )}
           </div>
 
-          <div className={styles.typeCell}>{renderTypeSelect(node)}</div>
+          <div className={styles.typeCell}>{renderWidgetSelect(node)}</div>
 
           {isGroup ? (
-            <div className={styles.summary}>
-              {node.type === 'object' ? `包含 ${childCount} 个字段` : `包含 ${childCount} 个元素`}
-            </div>
-          ) : (
-            renderValue(node)
-          )}
+            <span className={styles.summary}>
+              {node.type === 'object' ? `${childCount} 个字段` : `${childCount} 个元素`}
+            </span>
+          ) : null}
 
           <div className={styles.ops}>
             <button
@@ -341,6 +593,8 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
             </button>
           </div>
         </div>
+
+        {!isGroup ? renderValue(node) : null}
 
         {isGroup && !node.collapsed ? (
           <div className={styles.children}>
@@ -393,7 +647,9 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
             <>
               <div className={styles.hint}>
                 <Info size={13} />
-                <span>像填表一样写参数：改键名、选类型、填值，右侧实时生成 JSON，无需手写引号和花括号。</span>
+                <span>
+                  像填表一样写参数：改键名、选控件、填值。开关、按钮开关、下拉多选、滑块、日期、颜色等都能直接用，右侧实时生成 JSON。
+                </span>
               </div>
 
               {duplicates.length > 0 ? (
@@ -401,13 +657,6 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
                   参数名重复：{duplicates.join('、')}。右侧 JSON 中同名键将以最后出现的一个为准。
                 </div>
               ) : null}
-
-              <div className={styles.tableHead}>
-                <span>参数名</span>
-                <span>类型</span>
-                <span>值</span>
-                <span />
-              </div>
 
               <div className={styles.fieldList}>
                 {root.children?.length ? (
@@ -424,15 +673,20 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
                   size="small"
                   className={styles.addMain}
                   icon={<Plus size={13} />}
-                  onClick={() => handleAddRoot('string')}
+                  onClick={() => handleAddRoot('text')}
                 >
                   添加参数
                 </Button>
                 <div className={styles.quickRow}>
                   <span>快捷添加</span>
-                  {QUICK_ADD_TYPES.map((type) => (
-                    <button key={type} type="button" className={styles.quickChip} onClick={() => handleAddRoot(type)}>
-                      ＋ {TYPE_LABELS[type]}
+                  {QUICK_ADD_WIDGETS.map((widget) => (
+                    <button
+                      key={widget}
+                      type="button"
+                      className={styles.quickChip}
+                      onClick={() => handleAddRoot(widget)}
+                    >
+                      ＋ {WIDGET_DEFS[widget].label}
                     </button>
                   ))}
                 </div>
@@ -449,7 +703,7 @@ export default function JsonParameterBuilder({ tool }: ToolProps) {
             <div className={styles.jsonMode}>
               <div className={styles.hint}>
                 <Info size={13} />
-                <span>粘贴完整 JSON 对象后点“解析并应用到表单”，即可回到可视化表单继续编辑。</span>
+                <span>粘贴完整 JSON 对象后点“解析并应用到表单”回到可视化表单；字段会按数据类型显示为默认控件。</span>
               </div>
               <Input.TextArea
                 className={styles.sourceArea}

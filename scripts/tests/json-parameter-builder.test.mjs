@@ -2,14 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  DEFAULT_CHOICE_OPTIONS,
+  TYPE_GLYPHS,
+  WIDGET_DEFS,
+  WIDGET_ORDER,
+  convertNodeWidget,
   convertNodeType,
   countFields,
   createInitialRoot,
   createNode,
+  createWidgetNode,
   findDuplicateKeys,
   fromPlain,
+  getNodeOptions,
+  getWidget,
+  parseOptionText,
   removeNodeById,
   setAllCollapsed,
+  setNodeOptions,
+  setStringArray,
   toPlain,
   uniqueKey,
   updateNodeById,
@@ -102,4 +113,78 @@ test('duplicate keys are reported with their path', () => {
 
   assert.deepEqual(findDuplicateKeys(root), ['dup', 'nest.same']);
   assert.deepEqual(findDuplicateKeys(createInitialRoot()), []);
+});
+
+test('every widget maps to a supported JSON type and glyph', () => {
+  for (const widget of WIDGET_ORDER) {
+    const node = createWidgetNode(widget, 'value');
+    assert.equal(getWidget(node), widget);
+    assert.equal(node.type, WIDGET_DEFS[widget].type);
+    assert.ok(TYPE_GLYPHS[node.type]);
+    assert.equal(node.key, 'value');
+  }
+});
+
+test('choice widgets keep existing text and create default options', () => {
+  const source = createNode('string', 'mode');
+  source.value = 'custom';
+
+  const single = convertNodeWidget(source, 'select');
+  assert.equal(single.type, 'string');
+  assert.equal(single.value, 'custom');
+  assert.equal(getNodeOptions(single)[0], 'custom');
+
+  const multi = convertNodeWidget(source, 'multiselect');
+  assert.equal(multi.type, 'array');
+  assert.deepEqual(toPlain(multi), ['custom']);
+  assert.ok(getNodeOptions(multi).includes('custom'));
+  assert.deepEqual(DEFAULT_CHOICE_OPTIONS, ['选项一', '选项二', '选项三']);
+  assert.deepEqual(toPlain(convertNodeWidget(multi, 'tags')), ['custom']);
+  assert.equal(typeof toPlain(convertNodeWidget(source, 'switch')), 'boolean');
+  assert.equal(toPlain(createWidgetNode('color', 'c')), '#3563e9');
+  assert.equal(getWidget(convertNodeWidget(createNode('string', 'day'), 'date')), 'date');
+});
+
+test('editing options repairs single and multiple selections', () => {
+  let node = createWidgetNode('radio', 'env');
+  node = { ...node, value: '选项二' };
+  node = setNodeOptions(node, ['选项二', '选项一', '选项二', '  ']);
+  assert.deepEqual(getNodeOptions(node), ['选项二', '选项一']);
+  assert.equal(node.value, '选项二');
+
+  node = setNodeOptions(node, ['选项三']);
+  assert.equal(node.value, '选项三');
+  node = setNodeOptions(node, []);
+  assert.equal(node.value, '');
+
+  let multi = createWidgetNode('checkbox', 'features');
+  multi = { ...multi, options: ['a', 'b', 'c'], children: [fromPlain('a'), fromPlain('c')] };
+  multi = setNodeOptions(multi, ['b', 'c']);
+  assert.deepEqual(toPlain(multi), ['c']);
+  assert.deepEqual(getNodeOptions(multi), ['b', 'c']);
+});
+
+test('array widgets dedupe values and follow option order', () => {
+  let multi = createWidgetNode('multiselect', 'targets');
+  multi = { ...multi, options: ['选项一', '选项二', '选项三'] };
+  multi = setStringArray(multi, ['选项三', 'bad', '选项一', '选项三', ' ']);
+  assert.deepEqual(toPlain(multi), ['选项一', '选项三']);
+  assert.equal(multi.children.length, 2);
+
+  multi = setStringArray(multi, ['选项三', '选项二']);
+  assert.deepEqual(toPlain(multi), ['选项二', '选项三']);
+
+  const tags = setStringArray(createWidgetNode('tags', 'tags'), ['手动二', '手动一', '手动二']);
+  assert.deepEqual(toPlain(tags), ['手动二', '手动一']);
+  assert.deepEqual(parseOptionText('a\n a\n\nb '), ['a', 'b']);
+});
+
+test('changing JSON type resets the widget to that type default', () => {
+  const numberNode = convertNodeType(createWidgetNode('multiselect', 'flags'), 'number');
+  assert.equal(getWidget(numberNode), 'number');
+  assert.equal(toPlain(numberNode), 0);
+
+  const textNode = convertNodeType(numberNode, 'string');
+  assert.equal(getWidget(textNode), 'text');
+  assert.equal(toPlain(textNode), '');
 });

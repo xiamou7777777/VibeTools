@@ -1,9 +1,36 @@
 export type JsonNodeType = 'string' | 'number' | 'boolean' | 'object' | 'array' | 'null';
 
+export type JsonWidget =
+  | 'text'
+  | 'textarea'
+  | 'select'
+  | 'radio'
+  | 'date'
+  | 'color'
+  | 'number'
+  | 'slider'
+  | 'switch'
+  | 'toggle'
+  | 'multiselect'
+  | 'checkbox'
+  | 'tags'
+  | 'array'
+  | 'object'
+  | 'null';
+
+export interface WidgetDefinition {
+  id: JsonWidget;
+  label: string;
+  type: JsonNodeType;
+  group: string;
+}
+
 export interface JsonNode {
   id: string;
   type: JsonNodeType;
   key: string;
+  widget?: JsonWidget;
+  options?: string[];
   value?: string | boolean | null;
   children?: JsonNode[];
   collapsed?: boolean;
@@ -27,10 +54,68 @@ export const TYPE_GLYPHS: Record<JsonNodeType, string> = {
   null: '∅',
 };
 
+export const WIDGET_GROUPS = ['文本', '数字', '开关', '多选', '结构'] as const;
+
+export const WIDGET_ORDER: JsonWidget[] = [
+  'text',
+  'textarea',
+  'select',
+  'radio',
+  'date',
+  'color',
+  'number',
+  'slider',
+  'switch',
+  'toggle',
+  'multiselect',
+  'checkbox',
+  'tags',
+  'array',
+  'object',
+  'null',
+];
+
+export const WIDGET_DEFS: Record<JsonWidget, WidgetDefinition> = {
+  text: { id: 'text', label: '单行文本', type: 'string', group: '文本' },
+  textarea: { id: 'textarea', label: '多行文本', type: 'string', group: '文本' },
+  select: { id: 'select', label: '下拉单选', type: 'string', group: '文本' },
+  radio: { id: 'radio', label: '单选按钮', type: 'string', group: '文本' },
+  date: { id: 'date', label: '日期', type: 'string', group: '文本' },
+  color: { id: 'color', label: '颜色', type: 'string', group: '文本' },
+  number: { id: 'number', label: '数字输入', type: 'number', group: '数字' },
+  slider: { id: 'slider', label: '滑块', type: 'number', group: '数字' },
+  switch: { id: 'switch', label: '开关', type: 'boolean', group: '开关' },
+  toggle: { id: 'toggle', label: '按钮开关', type: 'boolean', group: '开关' },
+  multiselect: { id: 'multiselect', label: '下拉多选', type: 'array', group: '多选' },
+  checkbox: { id: 'checkbox', label: '复选组', type: 'array', group: '多选' },
+  tags: { id: 'tags', label: '标签输入', type: 'array', group: '多选' },
+  array: { id: 'array', label: '数组', type: 'array', group: '结构' },
+  object: { id: 'object', label: '对象', type: 'object', group: '结构' },
+  null: { id: 'null', label: '空值', type: 'null', group: '结构' },
+};
+
+export const DEFAULT_WIDGET: Record<JsonNodeType, JsonWidget> = {
+  string: 'text',
+  number: 'number',
+  boolean: 'switch',
+  object: 'object',
+  array: 'array',
+  null: 'null',
+};
+
+export const DEFAULT_CHOICE_OPTIONS = ['选项一', '选项二', '选项三'];
+export const DEFAULT_COLOR = '#3563e9';
+
 let sequence = 0;
 
 export function createNode(type: JsonNodeType = 'string', key = ''): JsonNode {
-  const node: JsonNode = { id: `jpb-${++sequence}`, type, key, collapsed: false };
+  const node: JsonNode = {
+    id: `jpb-${++sequence}`,
+    type,
+    key,
+    collapsed: false,
+    widget: DEFAULT_WIDGET[type],
+  };
 
   if (type === 'object' || type === 'array') {
     node.children = [];
@@ -48,7 +133,7 @@ export function createNode(type: JsonNodeType = 'string', key = ''): JsonNode {
 }
 
 export function createRoot(children: JsonNode[] = []): JsonNode {
-  return { id: 'root', type: 'object', key: '', children, collapsed: false };
+  return { id: 'root', type: 'object', key: '', children, collapsed: false, widget: 'object' };
 }
 
 /** The default example mirrors the launch-parameter shape from the design prototype. */
@@ -137,16 +222,208 @@ export function convertNodeType(node: JsonNode, type: JsonNodeType): JsonNode {
       type,
       key: node.key,
       collapsed: false,
+      widget: DEFAULT_WIDGET[type],
       children: node.children ? node.children : [],
     };
   }
 
-  const next: JsonNode = { id: node.id, type, key: node.key, collapsed: false };
+  const next: JsonNode = {
+    id: node.id,
+    type,
+    key: node.key,
+    collapsed: false,
+    widget: DEFAULT_WIDGET[type],
+  };
   if (type === 'string') next.value = '';
   else if (type === 'number') next.value = '0';
   else if (type === 'boolean') next.value = true;
   else next.value = null;
   return next;
+}
+
+export function getWidget(node: JsonNode): JsonWidget {
+  const candidate = node.widget;
+  if (candidate && WIDGET_DEFS[candidate] && WIDGET_DEFS[candidate].type === node.type) return candidate;
+  return DEFAULT_WIDGET[node.type];
+}
+
+export function getNodeOptions(node: JsonNode): string[] {
+  return node.options ?? [...DEFAULT_CHOICE_OPTIONS];
+}
+
+export function parseOptionText(text: string): string[] {
+  const options: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const value = line.trim();
+    if (value && !options.includes(value)) options.push(value);
+  }
+  return options;
+}
+
+function stringItem(value: string): JsonNode {
+  const item = createNode('string');
+  item.value = value;
+  return item;
+}
+
+/** Builds a node with the widget's default options/value; used by quick-add shortcuts. */
+export function createWidgetNode(widget: JsonWidget, key = ''): JsonNode {
+  return convertNodeWidget(createNode(WIDGET_DEFS[widget].type, key), widget);
+}
+
+/**
+ * Switches the presentation widget. The JSON type follows the widget; values and
+ * children are converted to sensible defaults instead of dropping unrelated data.
+ */
+export function convertNodeWidget(node: JsonNode, widget: JsonWidget): JsonNode {
+  if (getWidget(node) === widget) return node;
+
+  const targetType = WIDGET_DEFS[widget].type;
+  const sourceType = node.type;
+  const sourceString = typeof node.value === 'string' ? node.value : '';
+  let next: JsonNode =
+    sourceType === targetType
+      ? { ...node, widget }
+      : { ...convertNodeType(node, targetType), widget };
+
+  if (widget === 'select' || widget === 'radio') {
+    const options = [...DEFAULT_CHOICE_OPTIONS];
+    if (sourceType === 'string' && sourceString && !options.includes(sourceString)) {
+      options.unshift(sourceString);
+    }
+    next.options = options;
+    next.value = sourceType === 'string' ? sourceString : '';
+    delete next.children;
+    return next;
+  }
+
+  if (widget === 'multiselect' || widget === 'checkbox') {
+    const selected: string[] = [];
+    if (sourceType === 'array') {
+      for (const child of node.children ?? []) {
+        if (child.type === 'string' && typeof child.value === 'string' && child.value) {
+          selected.push(child.value);
+        }
+      }
+    } else if (sourceType === 'string' && sourceString) {
+      selected.push(sourceString);
+    }
+
+    const options = [...DEFAULT_CHOICE_OPTIONS];
+    for (const value of selected) {
+      if (!options.includes(value)) options.push(value);
+    }
+    next.options = options;
+    next.children = selected.map(stringItem);
+    delete next.value;
+    return next;
+  }
+
+  if (widget === 'tags') {
+    const tags: string[] = [];
+    if (sourceType === 'array') {
+      for (const child of node.children ?? []) {
+        if (child.type === 'string' && typeof child.value === 'string' && child.value) {
+          tags.push(child.value);
+        }
+      }
+    } else if (sourceType === 'string' && sourceString) {
+      tags.push(sourceString);
+    }
+    delete next.options;
+    next.children = tags.map(stringItem);
+    delete next.value;
+    return next;
+  }
+
+  delete next.options;
+
+  if (widget === 'object' || widget === 'array') return next;
+
+  if (widget === 'null') {
+    delete next.children;
+    next.value = null;
+    return next;
+  }
+
+  if (widget === 'switch' || widget === 'toggle') {
+    next.value = sourceType === 'boolean' ? Boolean(node.value) : Boolean(next.value);
+    return next;
+  }
+
+  if (widget === 'slider') {
+    const numeric = sourceType === 'number' ? Number(sourceString) : 0;
+    next.value = String(Number.isFinite(numeric) ? numeric : 0);
+    return next;
+  }
+
+  if (widget === 'date') {
+    next.value = /^\d{4}-\d{2}-\d{2}$/.test(sourceString) ? sourceString : '';
+    return next;
+  }
+
+  if (widget === 'color') {
+    next.value = /^#[0-9a-fA-F]{6}$/.test(sourceString) ? sourceString : DEFAULT_COLOR;
+    return next;
+  }
+
+  return next;
+}
+
+/** Updates editable choices and keeps single/array selections valid. */
+export function setNodeOptions(node: JsonNode, options: string[]): JsonNode {
+  const cleaned: string[] = [];
+  for (const option of options) {
+    const value = option.trim();
+    if (value && !cleaned.includes(value)) cleaned.push(value);
+  }
+
+  const widget = getWidget(node);
+  if (widget === 'select' || widget === 'radio') {
+    const current = typeof node.value === 'string' ? node.value : '';
+    const value = cleaned.length === 0 ? '' : cleaned.includes(current) ? current : cleaned[0];
+    return { ...node, options: cleaned, value };
+  }
+
+  if (widget === 'multiselect' || widget === 'checkbox') {
+    const allowed = new Set(cleaned);
+    return {
+      ...node,
+      options: cleaned,
+      children: (node.children ?? []).filter(
+        (child) => child.type === 'string' && allowed.has(String(child.value ?? '')),
+      ),
+    };
+  }
+
+  return { ...node, options: cleaned };
+}
+
+/**
+ * Replaces string-array contents. Multiselect and checkbox widgets follow the
+ * order of their option list; tags preserve the order the user entered.
+ */
+export function setStringArray(node: JsonNode, values: string[]): JsonNode {
+  if (node.type !== 'array') return node;
+
+  const widget = getWidget(node);
+  const unique: string[] = [];
+  for (const raw of values) {
+    const value = raw.trim();
+    if (value && !unique.includes(value)) unique.push(value);
+  }
+
+  let ordered = unique;
+  if (widget === 'multiselect' || widget === 'checkbox') {
+    ordered = getNodeOptions(node).filter((option) => unique.includes(option));
+  }
+
+  const previous = new Map<string, JsonNode>();
+  for (const child of node.children ?? []) {
+    if (child.type === 'string') previous.set(String(child.value ?? ''), child);
+  }
+  const children = ordered.map((value) => previous.get(value) ?? stringItem(value));
+  return { ...node, children };
 }
 
 export function countFields(node: JsonNode): number {

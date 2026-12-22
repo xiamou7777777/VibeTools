@@ -31,7 +31,7 @@
 - 🔒 **平台不越界** — 浏览器里不执行 EXE，不为下载文件背书；需要服务的工具走统一代理，不开放任意跨域请求。
 - ❤️ **本地收藏** — 工具卡片与详情页一键收藏，`/favorites` 集中查看；数据只存在本机浏览器，不上传。
 - 🖥️ **可打包成桌面应用** — 同一套前端 + FastAPI 控制面用 pywebview/PyInstaller 打成单文件 exe，双击即用。
-- 🧩 **JSON 参数构建器** — 用表单增删字段、切换类型、嵌套对象与数组，右侧实时生成原生 JSON，并支持 JSON 源码双向应用。
+- 🧩 **JSON 参数构建器** — 用可视化表单编写 JSON：16 种字段控件（文本、开关、按钮开关、下拉单选/多选、复选组、单选按钮、滑块、日期、颜色、标签、分组等），支持嵌套对象与数组，右侧实时生成原生 JSON，也可切换 JSON 源码双向应用。
 
 ## 📸 界面预览
 
@@ -47,7 +47,7 @@
 | --- |
 | ![JSON 参数构建器](docs/assets/screenshots/tool-json-parameter-builder.png) |
 
-> 截图来自仓库内的 `hello-world` 种子条目；桌面版运行同一套界面。
+> 截图来自站内工具示例；桌面版运行同一套界面。
 
 ## 🧩 工具形态
 
@@ -90,7 +90,7 @@ pnpm verify     # gen:check + tsc + test + next build
 py -3.13 -m venv server\.venv
 server\.venv\Scripts\python -m pip install -e server
 server\.venv\Scripts\python -m uvicorn vibetools.api:app --app-dir server --reload --port 8000
-# http://127.0.0.1:8000/docs
+# http://127.0.0.1:8000/api/docs
 ```
 
 ### 桌面版
@@ -158,7 +158,7 @@ pnpm desktop:build
 - [x] 标签筛选与详情页标签跳转
 - [x] 最近浏览（localStorage，首页展示最近 3 个）
 - [x] 更多浏览器内工具：JSON 格式化、Base64 编解码
-- [x] JSON 参数构建器：可视化增删字段、类型切换、嵌套对象与数组、实时原生 JSON 预览与源码双向应用
+- [x] JSON 参数构建器：可视化增删字段、16 种字段控件（文本、开关、按钮开关、下拉单选/多选、复选组、单选按钮、滑块、日期、颜色、标签、分组等）、嵌套对象与数组、实时原生 JSON 预览与源码双向应用
 - [ ] 评分与评论（可选）
 
 ## 🤝 参与贡献
